@@ -1,0 +1,23 @@
+# Compilación
+/bin/
+/dist/
+/sqlark
+*.exe
+
+# Pruebas
+coverage.out
+*.test
+*.db
+*.sqlite
+*.sqlite3
+!testdata/**
+
+# Editores / SO
+.idea/
+.vscode/
+*.swp
+.DS_Store
+
+# Local
+.env
+.claude/settings.local.json

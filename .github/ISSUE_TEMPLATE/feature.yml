@@ -1,0 +1,15 @@
+name: Proponer una mejora
+description: Una idea o funcionalidad nueva
+labels: [mejora]
+body:
+  - type: textarea
+    id: problema
+    attributes:
+      label: Qué problema resuelve
+    validations:
+      required: true
+  - type: textarea
+    id: propuesta
+    attributes:
+      label: Propuesta
+      description: Cómo te imaginas que funcione (teclas, pantallas, comandos).

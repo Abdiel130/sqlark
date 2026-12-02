@@ -1,0 +1,44 @@
+# Release con GoReleaser: `git tag vX.Y.Z && git push --tags` dispara
+# .github/workflows/release.yml. Prueba local: `make snapshot`.
+version: 2
+project_name: sqlark
+
+before:
+  hooks:
+    - go mod tidy
+    - go test ./...
+
+builds:
+  - id: sqlark
+    main: ./cmd/sqlark
+    binary: sqlark
+    env: [CGO_ENABLED=0]
+    flags: [-trimpath]
+    ldflags:
+      - -s -w
+      - -X github.com/Abdiel130/sqlark/internal/buildinfo.Version={{.Version}}
+      - -X github.com/Abdiel130/sqlark/internal/buildinfo.Commit={{.ShortCommit}}
+      - -X github.com/Abdiel130/sqlark/internal/buildinfo.Date={{.Date}}
+    goos: [linux, darwin, windows]
+    goarch: [amd64, arm64]
+
+archives:
+  - id: default
+    # Nombre estable que usa install.sh: sqlark_<os>_<arch>.tar.gz
+    name_template: "{{ .ProjectName }}_{{ .Os }}_{{ .Arch }}"
+    formats: [tar.gz]
+    format_overrides:
+      - goos: windows
+        formats: [zip]
+    files: [LICENSE, README.md, CHANGELOG.md]
+
+checksum:
+  name_template: checksums.txt
+
+changelog:
+  disable: true # el changelog se escribe a mano en CHANGELOG.md
+
+release:
+  github:
+    owner: Abdiel130
+    name: sqlark

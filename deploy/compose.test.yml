@@ -1,0 +1,30 @@
+# Servidores efímeros para pruebas de integración (`make db-up`).
+# Puertos propios para no chocar con bases locales existentes.
+name: sqlark-test
+
+services:
+  mysql:
+    image: mysql:8.4
+    environment:
+      MYSQL_ROOT_PASSWORD: sqlark
+      MYSQL_DATABASE: sqlark
+    ports: ["127.0.0.1:13306:3306"]
+    tmpfs: [/var/lib/mysql]
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-psqlark"]
+      interval: 3s
+      timeout: 3s
+      retries: 40
+
+  mariadb:
+    image: mariadb:11.4
+    environment:
+      MARIADB_ROOT_PASSWORD: sqlark
+      MARIADB_DATABASE: sqlark
+    ports: ["127.0.0.1:13307:3306"]
+    tmpfs: [/var/lib/mysql]
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 3s
+      timeout: 3s
+      retries: 40
