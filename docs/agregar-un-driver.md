@@ -13,6 +13,7 @@ func init() { driver.Register(New()) }
 func New() driver.Driver {
     return driver.Planned(driver.Info{
         Name:        "postgres",
+        Version:     EngineVersion(), // archivo VERSION: 0.0.0
         DisplayName: "PostgreSQL",
         Aliases:     []string{"postgresql", "pg"},
         Schemes:     []string{"postgres", "postgresql"},
@@ -29,6 +30,10 @@ func TestConformance(t *testing.T) { drivertest.Run(t, New(), nil) }
 
 ## 2. Implementarlo
 
+Primero su versión (ver [versiones.md](versiones.md)): `internal/drivers/postgres/VERSION`
+con `0.0.0` mientras esté planeado, y `engine_version.go` copiado de otro adaptador.
+Al funcionar por primera vez sube a `0.1.0`; al volverse estable, a `1.0.0`.
+
 Crea el tipo del motor y su conexión:
 
 ```go
@@ -36,7 +41,7 @@ type Driver struct{}
 
 func (*Driver) Info() driver.Info {
     return driver.Info{
-        Name: "postgres", DisplayName: "PostgreSQL",
+        Name: "postgres", Version: EngineVersion(), DisplayName: "PostgreSQL",
         Aliases: []string{"postgresql", "pg"},
         Schemes: []string{"postgres", "postgresql"},
         DefaultPort: 5432,

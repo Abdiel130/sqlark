@@ -8,7 +8,31 @@ permissions:
   contents: write
 
 jobs:
+  # Antes de publicar, el mismo control de calidad que CI: si falla, no hay release.
+  verify:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: El tag coincide con CHANGELOG.md
+        run: |
+          want="v$(scripts/version.sh --plain)"
+          if [ "$GITHUB_REF_NAME" != "$want" ]; then
+            echo "El tag $GITHUB_REF_NAME no coincide con '# version=' de CHANGELOG.md ($want)." >&2
+            exit 1
+          fi
+      - run: go vet ./...
+      - run: go test -race ./...
+      - uses: golangci/golangci-lint-action@v8
+        with:
+          version: latest
+
   release:
+    needs: verify
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

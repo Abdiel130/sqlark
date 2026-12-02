@@ -1,0 +1,28 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 Abdiel Chávez
+
+package cli
+
+import (
+	"github.com/Abdiel130/sqlark/internal/config"
+	"github.com/Abdiel130/sqlark/internal/driver"
+	"github.com/Abdiel130/sqlark/internal/dsn"
+)
+
+// engine es un motor versionado de sqlark (ver docs/versiones.md).
+type engine struct {
+	dir     string // carpeta bajo internal/ con su archivo VERSION
+	what    string
+	version func() string
+}
+
+// engines lista los motores versionados que no son adaptadores. Los
+// adaptadores de bases de datos (internal/drivers/<nombre>) no se listan
+// aquí: se toman del registro con su Info.Version. Un motor nuevo con VERSION
+// se agrega aquí; TestEngineVersions falla si falta o sobra alguno.
+var engines = []engine{
+	{"driver", "contrato de adaptadores: interfaces, capacidades, registro y drivertest", driver.EngineVersion},
+	{"cli", "motor de comandos (sqlark ping, ls, drivers, conn, version)", EngineVersion},
+	{"config", "conexiones guardadas (connections.toml) y origen de contraseñas", config.EngineVersion},
+	{"dsn", "interpretación de URLs y rutas de archivo", dsn.EngineVersion},
+}

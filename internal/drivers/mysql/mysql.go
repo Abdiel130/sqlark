@@ -41,6 +41,7 @@ func New() *Driver { return &Driver{} }
 func (*Driver) Info() driver.Info {
 	return driver.Info{
 		Name:         "mysql",
+		Version:      EngineVersion(),
 		DisplayName:  "MySQL / MariaDB",
 		Aliases:      []string{"mariadb"},
 		Schemes:      []string{"mysql", "mariadb"},

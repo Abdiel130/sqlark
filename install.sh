@@ -108,7 +108,7 @@ build_from_source() {
   $in_repo || die "--from-source debe correrse desde el repo (no se encontró go.mod de $PKG)"
   command -v go >/dev/null 2>&1 || die "Go no está instalado (https://go.dev/dl/)"
   cd "$script_dir"
-  ver=$(git describe --tags --always --dirty 2>/dev/null || echo dev)
+  ver=$(./scripts/version.sh) || die "no se pudo leer la versión de CHANGELOG.md"
   commit=$(git rev-parse --short HEAD 2>/dev/null || echo "")
   date=$(date -u +%Y-%m-%dT%H:%M:%SZ)
   say "Compilando $BINARY $ver con $(go version | cut -d' ' -f3)…"

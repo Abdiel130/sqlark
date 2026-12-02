@@ -62,6 +62,10 @@ type Info struct {
 	Name string
 	// DisplayName es el nombre para mostrar ("MySQL / MariaDB").
 	DisplayName string
+	// Version es la versión del adaptador: la de su archivo VERSION
+	// (EngineVersion() del paquete del motor). Sirve para saber qué versión
+	// del adaptador funcionó o falló.
+	Version string
 	// Aliases son nombres alternos que resuelven a este motor ("mariadb").
 	Aliases []string
 	// Schemes son los esquemas de URL que abre este motor ("mysql", "mariadb").
@@ -75,10 +79,16 @@ type Info struct {
 	Capabilities []Capability
 }
 
+// Label identifica al adaptador con su versión: "mysql 1.0.0".
+func (i Info) Label() string { return i.Name + " " + i.Version }
+
 // Has indica si el motor declara la capacidad c.
 func (i Info) Has(c Capability) bool { return slices.Contains(i.Capabilities, c) }
 
-var identRE = regexp.MustCompile(`^[a-z][a-z0-9_-]*$`)
+var (
+	identRE  = regexp.MustCompile(`^[a-z][a-z0-9_-]*$`)
+	semverRE = regexp.MustCompile(`^\d+\.\d+\.\d+$`)
+)
 
 // Validate revisa que la descripción del motor sea coherente.
 func (i Info) Validate() error {
@@ -87,6 +97,9 @@ func (i Info) Validate() error {
 	}
 	if strings.TrimSpace(i.DisplayName) == "" {
 		return fmt.Errorf("driver %q: DisplayName vacío", i.Name)
+	}
+	if !semverRE.MatchString(i.Version) {
+		return fmt.Errorf("driver %q: Version %q debe ser x.y.z (archivo VERSION del adaptador)", i.Name, i.Version)
 	}
 	if len(i.Schemes) == 0 && len(i.FileExtensions) == 0 {
 		return fmt.Errorf("driver %q: necesita al menos un esquema de URL o extensión de archivo", i.Name)

@@ -9,14 +9,10 @@ linters:
     - bodyclose
     - errorlint
     - gocritic
-    - misspell
     - revive
     - rowserrcheck
     - sqlclosecheck
     - unconvert
-  settings:
-    misspell:
-      locale: US
   exclusions:
     presets:
       - comments

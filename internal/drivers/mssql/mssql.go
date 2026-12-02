@@ -16,6 +16,7 @@ func init() { driver.Register(New()) }
 func New() driver.Driver {
 	return driver.Planned(driver.Info{
 		Name:        "mssql",
+		Version:     EngineVersion(),
 		DisplayName: "SQL Server",
 		Aliases:     []string{"sqlserver"},
 		Schemes:     []string{"sqlserver", "mssql"},

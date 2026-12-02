@@ -6,16 +6,21 @@ package cli
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"log/slog"
 	"os"
+	"text/tabwriter"
 	"time"
 
 	"github.com/spf13/cobra"
 	"golang.org/x/term"
 
 	"github.com/Abdiel130/sqlark/internal/buildinfo"
+	"github.com/Abdiel130/sqlark/internal/config"
+	"github.com/Abdiel130/sqlark/internal/driver"
 	_ "github.com/Abdiel130/sqlark/internal/drivers/all" // registra los motores
+	"github.com/Abdiel130/sqlark/internal/dsn"
 )
 
 type globalOpts struct {
@@ -55,12 +60,14 @@ Fase actual: conexión e introspección básica. La interfaz interactiva
 			}
 			return cmd.Help()
 		},
-		PersistentPreRun: func(cmd *cobra.Command, _ []string) {
+		PersistentPreRun: func(_ *cobra.Command, _ []string) {
 			level := slog.LevelWarn
 			if g.debug {
 				level = slog.LevelDebug
 			}
 			slog.SetDefault(slog.New(slog.NewTextHandler(stderr, &slog.HandlerOptions{Level: level})))
+			slog.Debug("sqlark", "version", buildinfo.Version, "cli", EngineVersion(), "driver", driver.EngineVersion(),
+				"config", config.EngineVersion(), "dsn", dsn.EngineVersion())
 		},
 	}
 	root.SetIn(stdin)
@@ -83,10 +90,21 @@ Fase actual: conexión e introspección básica. La interfaz interactiva
 func newVersionCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "version",
-		Short: "Muestra la versión",
+		Short: "Muestra la versión de sqlark y de cada motor",
 		Args:  cobra.NoArgs,
 		Run: func(cmd *cobra.Command, _ []string) {
 			cmd.Println(buildinfo.String())
+			cmd.Println()
+			w := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 0, 2, ' ', 0)
+			fmt.Fprintln(w, "MOTOR\tVERSIÓN\tQUÉ HACE")
+			for _, e := range engines {
+				fmt.Fprintf(w, "%s\t%s\t%s\n", e.dir, e.version(), e.what)
+			}
+			for _, d := range driver.All() {
+				i := d.Info()
+				fmt.Fprintf(w, "drivers/%s\t%s\tadaptador %s (%s)\n", i.Name, i.Version, i.DisplayName, i.Status)
+			}
+			_ = w.Flush()
 		},
 	}
 }

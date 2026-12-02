@@ -111,8 +111,10 @@ func askPassword(cmd *cobra.Command, t *target) (string, error) {
 	return string(pw), err
 }
 
-// explain agrega contexto útil a los errores de conexión.
+// explain agrega contexto útil a los errores de conexión, incluida la
+// versión del adaptador para saber de dónde viene la falla.
 func explain(t *target, err error) error {
+	err = fmt.Errorf("%w [adaptador %s]", err, t.driver.Info().Label())
 	switch {
 	case errors.Is(err, driver.ErrNotImplemented):
 		return fmt.Errorf("%s: %w (ver `sqlark drivers`)", t.driver.Info().DisplayName, err)

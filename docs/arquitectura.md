@@ -34,6 +34,13 @@ hablan con interfaces**, nunca con un motor concreto.
 | `internal/drivers/all` | Importa todos los motores; es lo único que la CLI importa de ellos. |
 | `internal/buildinfo` | Versión, commit y fecha inyectados al compilar. |
 
+## Motores versionados
+
+Cada paquete con responsabilidad propia (`driver`, `cli`, `config`, `dsn` y cada
+adaptador en `drivers/`) es un **motor con versión propia** (`VERSION` embebido).
+`sqlark version` los lista; los errores de conexión incluyen la versión del
+adaptador. Detalles en [versiones.md](versiones.md).
+
 ## El contrato de motores
 
 ```go

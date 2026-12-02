@@ -12,13 +12,13 @@ import (
 )
 
 func planned(name string, schemes ...string) driver.Driver {
-	return driver.Planned(driver.Info{Name: name, DisplayName: name, Schemes: schemes})
+	return driver.Planned(driver.Info{Name: name, Version: "0.0.0", DisplayName: name, Schemes: schemes})
 }
 
 func TestRegistryLookup(t *testing.T) {
 	r := driver.NewRegistry()
 	d := driver.Planned(driver.Info{
-		Name: "foo", DisplayName: "Foo", Aliases: []string{"bar"},
+		Name: "foo", Version: "1.2.3", DisplayName: "Foo", Aliases: []string{"bar"},
 		Schemes: []string{"foo"}, FileExtensions: []string{".foo"},
 	})
 	if err := r.Register(d); err != nil {
@@ -58,13 +58,15 @@ func TestRegistryConflicts(t *testing.T) {
 
 func TestInfoValidate(t *testing.T) {
 	bad := []driver.Info{
-		{Name: "", DisplayName: "x", Schemes: []string{"x"}},
-		{Name: "Upper", DisplayName: "x", Schemes: []string{"x"}},
-		{Name: "x", DisplayName: "", Schemes: []string{"x"}},
-		{Name: "x", DisplayName: "x"},
-		{Name: "x", DisplayName: "x", FileExtensions: []string{"db"}},
-		{Name: "x", DisplayName: "x", Schemes: []string{"x"}, Capabilities: []driver.Capability{"magia"}},
-		{Name: "x", DisplayName: "x", Schemes: []string{"x"}, Capabilities: []driver.Capability{driver.CapTables, driver.CapTables}},
+		{Name: "", Version: "1.0.0", DisplayName: "x", Schemes: []string{"x"}},
+		{Name: "Upper", Version: "1.0.0", DisplayName: "x", Schemes: []string{"x"}},
+		{Name: "x", Version: "1.0.0", DisplayName: "", Schemes: []string{"x"}},
+		{Name: "x", Version: "1.0.0", DisplayName: "x"},
+		{Name: "x", Version: "1.0.0", DisplayName: "x", FileExtensions: []string{"db"}},
+		{Name: "x", Version: "1.0.0", DisplayName: "x", Schemes: []string{"x"}, Capabilities: []driver.Capability{"magia"}},
+		{Name: "x", Version: "1.0.0", DisplayName: "x", Schemes: []string{"x"}, Capabilities: []driver.Capability{driver.CapTables, driver.CapTables}},
+		{Name: "x", Version: "1.0", DisplayName: "x", Schemes: []string{"x"}},
+		{Name: "x", DisplayName: "x", Schemes: []string{"x"}},
 	}
 	for i, info := range bad {
 		if err := info.Validate(); err == nil {

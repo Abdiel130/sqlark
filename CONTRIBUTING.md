@@ -49,9 +49,13 @@ make db-down
 - **Pruebas**: todo cambio de comportamiento lleva prueba. Lo que necesite un
   servidor real va con la etiqueta de compilación `integration`.
 - **Commits**: estilo [Conventional Commits](https://www.conventionalcommits.org/es/)
-  (`feat:`, `fix:`, `docs:`, `refactor:`, `test:`, `chore:`).
+  con el motor como alcance: `feat(mysql): …`, `fix(cli): …`, `docs: …`.
+- **Versiones**: cada motor (`internal/driver`, `cli`, `config`, `dsn`,
+  `drivers/<adaptador>`) tiene su archivo `VERSION`. Si tu cambio toca un motor,
+  sube su versión según SemVer. La versión general (primera línea de
+  `CHANGELOG.md`) la decide el mantenedor. Ver [docs/versiones.md](docs/versiones.md).
 - **Changelog**: si el usuario nota el cambio, agrega una entrada en
-  `CHANGELOG.md` bajo `## [Unreleased]`.
+  `CHANGELOG.md` bajo `## [Unreleased]` citando la versión de motor que subió.
 
 ## Flujo de un PR
 

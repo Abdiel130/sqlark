@@ -5,9 +5,10 @@
 // Para agregar un motor nuevo basta con sumar su import aquí.
 package all
 
+// Imports en blanco a propósito: cada motor se registra en su init().
 import (
-	_ "github.com/Abdiel130/sqlark/internal/drivers/mssql"
-	_ "github.com/Abdiel130/sqlark/internal/drivers/mysql"
-	_ "github.com/Abdiel130/sqlark/internal/drivers/postgres"
-	_ "github.com/Abdiel130/sqlark/internal/drivers/sqlite"
+	_ "github.com/Abdiel130/sqlark/internal/drivers/mssql"    // registra el motor
+	_ "github.com/Abdiel130/sqlark/internal/drivers/mysql"    // registra el motor
+	_ "github.com/Abdiel130/sqlark/internal/drivers/postgres" // registra el motor
+	_ "github.com/Abdiel130/sqlark/internal/drivers/sqlite"   // registra el motor
 )

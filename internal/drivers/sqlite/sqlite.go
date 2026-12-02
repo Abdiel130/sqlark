@@ -35,6 +35,7 @@ func New() *Driver { return &Driver{} }
 func (*Driver) Info() driver.Info {
 	return driver.Info{
 		Name:           "sqlite",
+		Version:        EngineVersion(),
 		DisplayName:    "SQLite",
 		Aliases:        []string{"sqlite3"},
 		Schemes:        []string{"sqlite", "sqlite3", "file"},

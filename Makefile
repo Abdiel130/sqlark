@@ -2,7 +2,9 @@
 
 BINARY   := sqlark
 PKG      := github.com/Abdiel130/sqlark
-VERSION  ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
+# Versión general: primera línea de CHANGELOG.md (# version=x.y.z). Si el código no es
+# exactamente el tag vX.Y.Z se agrega +g<commit>[.dirty] (ver scripts/version.sh).
+VERSION  ?= $(shell ./scripts/version.sh)
 COMMIT   ?= $(shell git rev-parse --short HEAD 2>/dev/null)
 DATE     ?= $(shell date -u +%Y-%m-%dT%H:%M:%SZ)
 LDFLAGS  := -s -w \

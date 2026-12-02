@@ -97,7 +97,8 @@ func LoadConnectionsFrom(path string) ([]Connection, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
-	for _, k := range md.Undecoded() {
+	if undecoded := md.Undecoded(); len(undecoded) > 0 {
+		k := undecoded[0]
 		if k[len(k)-1] == "password" {
 			return nil, fmt.Errorf("%s: no se permiten contraseñas en texto plano (%s); usa password_env o password_cmd", path, k)
 		}
@@ -216,7 +217,7 @@ func (c Connection) ResolvePassword(ctx context.Context) (string, error) {
 		cmd.Stdin = os.Stdin // permite comandos que piden PIN (gpg, pass)
 		out, err := cmd.Output()
 		if err != nil {
-			return "", fmt.Errorf("conexión %q: password_cmd falló: %v %s", c.Name, err, strings.TrimSpace(stderr.String()))
+			return "", fmt.Errorf("conexión %q: password_cmd falló: %w %s", c.Name, err, strings.TrimSpace(stderr.String()))
 		}
 		return strings.TrimRight(string(out), "\r\n"), nil
 	}

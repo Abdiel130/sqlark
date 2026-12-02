@@ -24,7 +24,7 @@ func newDriversCmd() *cobra.Command {
 		Args:  cobra.NoArgs,
 		Run: func(cmd *cobra.Command, _ []string) {
 			w := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 0, 2, ' ', 0)
-			fmt.Fprintln(w, "MOTOR\tNOMBRE\tESTADO\tESQUEMAS / ARCHIVOS\tCAPACIDADES")
+			fmt.Fprintln(w, "MOTOR\tNOMBRE\tVERSIÓN\tESTADO\tESQUEMAS / ARCHIVOS\tCAPACIDADES")
 			for _, d := range driver.All() {
 				i := d.Info()
 				names := append([]string{i.Name}, i.Aliases...)
@@ -37,8 +37,8 @@ func newDriversCmd() *cobra.Command {
 				for k, c := range i.Capabilities {
 					caps[k] = string(c)
 				}
-				fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n", i.DisplayName, strings.Join(names, ", "),
-					i.Status, strings.Join(targets, " "), orDash(strings.Join(caps, ", ")))
+				fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\n", i.DisplayName, strings.Join(names, ", "),
+					i.Version, i.Status, strings.Join(targets, " "), orDash(strings.Join(caps, ", ")))
 			}
 			_ = w.Flush()
 		},
@@ -72,7 +72,8 @@ func newPingCmd(g *globalOpts) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			cmd.Printf("ok  %s %s  (%.1f ms)\n", s.Flavor, s.Version, float64(elapsed.Microseconds())/1000)
+			cmd.Printf("ok  %s %s  (%.1f ms)  · adaptador %s\n", s.Flavor, s.Version,
+				float64(elapsed.Microseconds())/1000, t.driver.Info().Label())
 			if s.Database != "" {
 				cmd.Printf("    base: %s\n", s.Database)
 			}

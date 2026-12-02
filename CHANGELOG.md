@@ -1,3 +1,5 @@
+# version=0.0.2
+
 # Changelog
 
 Todos los cambios notables de este proyecto se documentan aquí.
@@ -6,6 +8,10 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/)
 y el proyecto usa [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [Unreleased]
+
+## [0.0.2] - 2026-12-02
+### Added
+- **Versión de cada motor**: `sqlark version` muestra, además de la versión general, la versión de cada parte de sqlark (comandos, conexiones, contrato de adaptadores y cada adaptador de base de datos); `sqlark drivers` y `sqlark ping` muestran la versión del adaptador usado, y cada error de conexión indica qué adaptador y qué versión falló.
 
 ## [0.0.1] - 2026-12-02
 ### Added

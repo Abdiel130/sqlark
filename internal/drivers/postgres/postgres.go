@@ -16,6 +16,7 @@ func init() { driver.Register(New()) }
 func New() driver.Driver {
 	return driver.Planned(driver.Info{
 		Name:        "postgres",
+		Version:     EngineVersion(),
 		DisplayName: "PostgreSQL",
 		Aliases:     []string{"postgresql", "pg"},
 		Schemes:     []string{"postgres", "postgresql"},
