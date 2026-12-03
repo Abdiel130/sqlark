@@ -33,6 +33,8 @@ jobs:
 
   release:
     needs: verify
+    # Las versiones 0.x no son estables: se verifican, pero no se publican.
+    if: ${{ !startsWith(github.ref_name, 'v0.') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

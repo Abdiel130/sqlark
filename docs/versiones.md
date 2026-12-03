@@ -96,11 +96,14 @@ si la primera línea de `CHANGELOG.md` no es `# version=x.y.z`.
 
 ## Liberar una versión
 
-1. En `CHANGELOG.md`: renombrar `## [Unreleased]` a `## [X.Y.Z] - AAAA-MM-DD`,
-   abrir un `## [Unreleased]` vacío arriba y cambiar la primera línea a `# version=X.Y.Z`.
+1. `./up-version.sh` (o `./up-version.sh X.Y.Z`): sugiere la versión según
+   `[Unreleased]`, renombra esa sección a `## [X.Y.Z] - AAAA-MM-DD`, abre un
+   `## [Unreleased]` vacío y cambia la primera línea a `# version=X.Y.Z`.
+   `./up-version.sh --rollback` deshace la última si te equivocaste.
 2. `go test ./...`, commit (`chore(release): vX.Y.Z`) y `git tag vX.Y.Z` sobre ese commit.
 3. `git push && git push --tags`: el workflow de release verifica, compila y
-   publica el Release en GitHub con los binarios y `checksums.txt`.
+   publica el Release en GitHub con los binarios y `checksums.txt`. Las
+   versiones `0.x` solo se verifican: los releases se publican desde la 1.0.
 4. `./install.sh`: `sqlark version` muestra `X.Y.Z` sin sufijo.
 
 La versión general sube según lo que traiga `[Unreleased]`: MAYOR si algo rompe
