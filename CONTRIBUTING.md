@@ -7,8 +7,9 @@ ideas, mejorar la documentación o enviar código.
 
 - Para cambios grandes (un motor nuevo, una pantalla nueva) abre primero un issue
   para acordar el enfoque.
-- Para integrar un PR necesitas firmar el [CLA](CLA.md). En tu primer PR un bot te
-  lo pedirá; firmas comentando: `He leído el CLA y acepto sus términos.`
+- Para integrar un PR necesitas firmar el [CLA](CLA.md). En tu primer PR el bot
+  de CLA Assistant te deja un enlace: entras con tu cuenta de GitHub y aceptas.
+  Se firma una sola vez.
 - Sigue el [código de conducta](CODE_OF_CONDUCT.md).
 
 ## Preparar el entorno

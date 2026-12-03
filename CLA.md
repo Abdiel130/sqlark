@@ -8,9 +8,10 @@ contribuciones, para protegerte a ti, al Titular y a los usuarios del Proyecto.
 Tú conservas el copyright de lo que aportas; este acuerdo solo otorga una
 licencia al Titular.
 
-Para aceptarlo, comenta en tu pull request: **"He leído el CLA y acepto sus
-términos."** La aceptación cubre todas tus contribuciones presentes y futuras al
-Proyecto.
+Para aceptarlo, en tu primer pull request el bot de
+[CLA Assistant](https://cla-assistant.io) te deja un enlace: entras con tu
+cuenta de GitHub y aceptas. La aceptación cubre todas tus contribuciones
+presentes y futuras al Proyecto.
 
 ## 1. Definiciones
 
