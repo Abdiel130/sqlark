@@ -60,9 +60,11 @@ Opciones del instalador: `--prefix /usr/local` (usa sudo solo si hace falta),
 
 Con Go: `go install github.com/Abdiel130/sqlark/cmd/sqlark@latest`.
 
-## Uso (fase 0)
+## Uso
 
 ```sh
+sqlark                                          # interfaz interactiva (diseño de demostración)
+sqlark --no-splash                              # sin la animación de arranque
 sqlark drivers                                  # motores disponibles
 sqlark ping mysql://root@127.0.0.1:3306 -p      # prueba conexión (-p pide contraseña)
 sqlark ls mysql://root@127.0.0.1:3306 -p        # lista bases
@@ -108,6 +110,7 @@ encuentra una. Detalles en [docs/configuracion.md](docs/configuracion.md).
 ## Desarrollo
 
 ```sh
+./run.sh                # compila y abre sqlark sin instalarlo (acepta los mismos argumentos)
 make help               # todos los objetivos
 make build              # bin/sqlark
 make test               # pruebas unitarias (SQLite)
@@ -117,6 +120,7 @@ make db-down
 ```
 
 - Arquitectura: [docs/arquitectura.md](docs/arquitectura.md)
+- Identidad visual y diseño de la interfaz: [docs/identidad.md](docs/identidad.md)
 - Agregar un motor: [docs/agregar-un-driver.md](docs/agregar-un-driver.md)
 - Versiones y motores versionados: [docs/versiones.md](docs/versiones.md)
 - Ideas y visión completa: [docs/ideas.md](docs/ideas.md)
