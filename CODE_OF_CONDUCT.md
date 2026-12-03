@@ -26,8 +26,8 @@ nacionalidad, apariencia, religión u orientación sexual.
 
 ## Aplicación
 
-Los incidentes se reportan en privado a **achavezdruaillet@gmail.com**. Todos
-los reportes se revisan con confidencialidad. El mantenedor puede editar o
-eliminar comentarios, commits, issues o PRs, y advertir, suspender o expulsar a
-quien no respete este código, según las pautas de aplicación del Contributor
-Covenant 2.1.
+Los incidentes se reportan en privado al equipo de moderación de GitHub con la
+opción *Report content* del menú ⋯ del comentario, issue o PR; el reporte no se
+hace público. El mantenedor puede editar o eliminar comentarios, commits,
+issues o PRs, y advertir, suspender o bloquear a quien no respete este código,
+según las pautas de aplicación del Contributor Covenant 2.1.

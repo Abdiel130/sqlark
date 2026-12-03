@@ -27,8 +27,8 @@ jobs:
         uses: golangci/golangci-lint-action@v8
         with:
           version: latest
-      - name: install.sh
-        run: sh -n install.sh
+      - name: Scripts de shell
+        run: sh -n install.sh && bash -n up-version.sh
 
   build:
     name: Compilar ${{ matrix.goos }}/${{ matrix.goarch }}

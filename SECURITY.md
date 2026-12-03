@@ -5,10 +5,9 @@ cualquier falla de seguridad.
 
 ## Reportar una vulnerabilidad
 
-**No abras un issue público.** Usa una de estas vías:
-
-- [Reporte privado de GitHub](https://github.com/Abdiel130/sqlark/security/advisories/new) (preferido).
-- Correo a **achavezdruaillet@gmail.com** con el asunto `[sqlark] seguridad`.
+**No abras un issue público.** Repórtala por el
+[reporte privado de GitHub](https://github.com/Abdiel130/sqlark/security/advisories/new),
+que solo ve el mantenedor.
 
 Incluye la versión (`sqlark version`), el motor de base de datos, los pasos para
 reproducirlo y el impacto que ves. Recibirás respuesta en un plazo de 7 días.
