@@ -36,7 +36,7 @@ jobs:
       SQLARK_TEST_MARIADB_DSN: mariadb://root:sqlark@127.0.0.1:13307/sqlark
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
       - run: go test -race -tags integration -count=1 ./...
