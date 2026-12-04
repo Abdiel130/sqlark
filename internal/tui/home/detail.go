@@ -142,8 +142,11 @@ func (m *Model) connDetail(n *Node, w int) []string {
 		l = append(l, m.kv("Contraseña", pw))
 	}
 	mode := t.Text.Render("lectura y escritura")
-	if c.ReadOnly {
+	switch {
+	case c.ReadOnly:
 		mode = t.Warn.Render("solo lectura")
+	case c.Production:
+		mode = t.Danger.Render("producción") + t.Muted.Render(" · confirma antes de guardar")
 	}
 	l = append(l, m.kv("Modo", mode), m.kv("Último uso", t.Text.Render(c.LastUsed)), "")
 

@@ -40,6 +40,8 @@ type Conn struct {
 	Database string
 	File     string // SQLite
 	ReadOnly bool
+	// Production: se edita, pero cada guardado se revisa y confirma.
+	Production bool
 
 	PasswordFrom string   // de dónde sale la contraseña (variable, comando)
 	EnvFile      string   // .env de donde se detectó; vacío si es manual

@@ -239,8 +239,11 @@ func (m *Model) rowMeta(n *Node) string {
 		if st, ok := m.conns[n.Name]; ok && st.listing {
 			s = t.Accent.Render(theme.Spin(m.now.Sub(st.since))) + " " + s
 		}
-		if n.Conn.ReadOnly {
+		switch {
+		case n.Conn.ReadOnly:
 			s = t.Warn.Render("lectura") + t.Faint.Render(" "+theme.GlyphDot+" ") + s
+		case n.Conn.Production:
+			s = t.Danger.Render("producción") + t.Faint.Render(" "+theme.GlyphDot+" ") + s
 		}
 		return s
 	}
@@ -291,11 +294,11 @@ func (m *Model) footer() string {
 	case n == nil:
 		hints = t.Hints("a", "agregar", "/", "buscar")
 	case n.Kind == KindConn && m.state(n.Name).status == statusConnected:
-		hints = t.Hints("→←", "abrir/cerrar", "r", "recargar", "x", "desconectar", "e", "editar", "m", "mover", "d", "quitar")
+		hints = t.Hints(theme.GlyphEnter, "abrir base", "→←", "abrir/cerrar", "r", "recargar", "x", "desconectar", "e", "editar", "d", "quitar")
 	case n.Kind == KindConn:
-		hints = t.Hints(theme.GlyphEnter, "conectar", "e", "editar", "m", "mover", "d", "quitar", "a", "agregar", "/", "buscar")
+		hints = t.Hints(theme.GlyphEnter, "conectar y abrir", "→", "solo conectar", "e", "editar", "m", "mover", "d", "quitar", "a", "agregar", "/", "buscar")
 	case n.Kind == KindDatabase:
-		hints = t.Hints("→←", "abrir/cerrar", "r", "recargar", "x", "desconectar", "/", "buscar")
+		hints = t.Hints(theme.GlyphEnter, "abrir", "→←", "tablas", "r", "recargar", "x", "desconectar", "/", "buscar")
 	case n.Kind == KindTable:
 		hints = t.Hints(theme.GlyphEnter, "abrir", "r", "recargar", "x", "desconectar", "/", "buscar")
 	case n.Kind == KindFolder:

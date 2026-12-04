@@ -1,0 +1,725 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 Abdiel Chávez
+
+// Package dbview es la vista de una base de datos: la pantalla donde más
+// tiempo pasa quien usa sqlark. A la izquierda, las tablas (ordenadas a su
+// gusto: por uso, recientes, frecuentes, a-z o a mano, con fijadas arriba); a
+// la derecha, las pestañas de trabajo (cada una, una tabla con su filtro y su
+// posición) y, en la del frente, la tabla en pestañas internas: datos
+// editables, columnas, índices, relaciones, DDL e información. Abajo, la
+// barra de consulta rápida (where, orden y límite).
+//
+// Al salir se puede guardar el espacio de trabajo (las pestañas y cómo se
+// dejó cada una) para retomarlo al volver a abrir la base.
+//
+// La vista no conoce motores: lee y escribe a través de Source. Todo lo que
+// toca la fuente corre como tarea fuera del hilo de la interfaz.
+package dbview
+
+import (
+	"context"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/Abdiel130/sqlark/internal/config"
+	"github.com/Abdiel130/sqlark/internal/theme"
+)
+
+// Tiempos de la vista.
+const (
+	previewDelay = 90 * time.Millisecond  // al recorrer tablas: se espera a que el cursor se detenga
+	tabDur       = 160 * time.Millisecond // el subrayado de la pestaña se desliza
+	cascadeStep  = 14 * time.Millisecond  // al reordenar, cada fila aparece un poco después
+	glowDur      = 1100 * time.Millisecond
+	toastDur     = 2400 * time.Millisecond
+	newTabGlow   = 1400 * time.Millisecond // la pestaña recién abierta brilla
+	errDur       = 6 * time.Second
+	fadeDur      = 180 * time.Millisecond
+	skelDelay    = 70 * time.Millisecond // el esqueleto de carga no aparece si la respuesta es rápida
+	doubleClick  = 400 * time.Millisecond
+	recFade      = 150 * time.Millisecond // al cambiar de fila en la vista de registro
+	queryTimeout = 15 * time.Second
+	defaultLimit = 200
+)
+
+// Options configura la vista.
+type Options struct {
+	Source Source
+	Prefs  config.PrefsStore
+	// Conn y Database identifican lo que se abre (encabezado y preferencias).
+	Conn, Database string
+	// Engine es el motor o sabor (color del encabezado); Server, su versión.
+	Engine, Server string
+	ReadOnly       bool
+	// Production pide revisar y confirmar los cambios antes de guardarlos;
+	// sin él, ctrl+s guarda directo.
+	Production bool
+	// Demo indica que los datos son de ejemplo.
+	Demo bool
+	// Table abre directamente esa tabla, con el foco en los datos.
+	Table string
+}
+
+type focus int
+
+const (
+	focusTables focus = iota
+	focusMain
+	focusBar
+)
+
+type tab int
+
+const (
+	tabData tab = iota
+	tabColumns
+	tabIndexes
+	tabRelations
+	tabDDL
+	tabInfo
+	tabCount
+)
+
+var tabNames = [tabCount]string{"Datos", "Columnas", "Índices", "Relaciones", "DDL", "Info"}
+
+// Model es el estado de la vista.
+type Model struct {
+	th   theme.Theme
+	w, h int
+	now  time.Time
+	o    Options
+
+	prefs *config.Prefs
+	base  *config.BasePrefs
+	pkey  string
+
+	tables    []Table
+	tablesErr error
+	loadingT  bool
+
+	side  sidebar
+	focus focus
+
+	// La pestaña de trabajo al frente. Sus campos (table, tab, views,
+	// record…) se leen como si fueran del modelo: cambiar de pestaña es
+	// cambiar este puntero.
+	*workTab
+	tabs    []*workTab
+	nextTab int
+	started bool // ya se abrió (o restauró) la primera vez
+
+	// Cambios sin guardar de cada tabla: los comparten todas las pestañas
+	// que la muestran.
+	pend map[string]*pending
+	pgen int // vista previa al recorrer tablas: descarta las viejas
+
+	barField int // 0 where, 1 orden, 2 límite
+	history  []string
+	histPos  int
+
+	edit  *editor
+	modal modal
+	toast toast
+
+	drag      drag
+	lastClick click
+
+	closed bool
+}
+
+type toastKind int
+
+const (
+	toastInfo toastKind = iota
+	toastOK
+	toastWarn
+	toastErr
+)
+
+type toast struct {
+	text string
+	kind toastKind
+	at   time.Time
+}
+
+func (t toast) dur() time.Duration {
+	if t.kind == toastErr || t.kind == toastWarn {
+		return errDur
+	}
+	return toastDur
+}
+
+// New crea la vista. Init pide la lista de tablas.
+func New(th theme.Theme, o Options) *Model {
+	if o.Prefs == nil {
+		o.Prefs = config.NewMemoryPrefs()
+	}
+	p, _ := o.Prefs.LoadPrefs()
+	if p == nil {
+		p = &config.Prefs{}
+	}
+	key := o.Conn + "/" + o.Database
+	m := &Model{
+		th: th, now: time.Now(), o: o, prefs: p, pkey: key, base: p.Base(key),
+		pend: map[string]*pending{}, loadingT: true,
+	}
+	m.tabs = []*workTab{m.blankTab()}
+	m.workTab = m.tabs[0]
+	m.side.cascadeAt = m.now
+	return m
+}
+
+// Init pide la lista de tablas.
+func (m *Model) Init() tea.Cmd { return m.loadTables() }
+
+// SetTheme cambia la paleta.
+func (m *Model) SetTheme(th theme.Theme) { m.th = th }
+
+// Resize ajusta la vista al tamaño de la terminal.
+func (m *Model) Resize(w, h int) { m.w, m.h = w, h; m.clamp() }
+
+// Tick actualiza el reloj de las animaciones.
+func (m *Model) Tick(now time.Time) { m.now = now }
+
+// Closed indica que el usuario pidió volver a las conexiones.
+func (m *Model) Closed() bool { return m.closed }
+
+// Title es lo que se abrió («conexión › base»), para quien orquesta.
+func (m *Model) Title() string { return m.o.Conn + " › " + m.o.Database }
+
+// Animating indica si hacen falta más cuadros.
+func (m *Model) Animating() bool {
+	switch {
+	case m.toast.text != "" && m.now.Sub(m.toast.at) < m.toast.dur():
+		return true
+	case m.now.Sub(m.tabAt) < tabDur:
+		return true
+	case m.loadingT:
+		return true
+	case m.now.Sub(m.side.cascadeAt) < cascadeStep*time.Duration(len(m.side.rows)+8)+fadeDur:
+		return true
+	case m.side.glow != "" && m.now.Sub(m.side.glowAt) < glowDur:
+		return true
+	case m.tabsGlowing():
+		return true
+	}
+	if v := m.view(); v != nil && (v.loading || v.schema == nil && v.schemaErr == nil || v.applying || m.now.Sub(v.recAt) < recFade) {
+		return true
+	}
+	return false
+}
+
+func (m *Model) notify(text string, kind toastKind) {
+	m.toast = toast{text: text, kind: kind, at: m.now}
+}
+
+func (m *Model) savePrefs() {
+	if err := m.o.Prefs.SavePrefs(m.prefs); err != nil {
+		m.notify("No se pudieron guardar tus preferencias: "+err.Error(), toastWarn)
+	}
+}
+
+// view devuelve el estado de la tabla que se muestra.
+func (m *Model) view() *tableView {
+	if m.table == "" {
+		return nil
+	}
+	return m.views[m.table]
+}
+
+func (m *Model) viewOf(name string) *tableView {
+	v, ok := m.views[name]
+	if !ok {
+		v = m.newView(name)
+		m.views[name] = v
+	}
+	return v
+}
+
+// newView crea el estado de una tabla para una pestaña: comparte los cambios
+// sin guardar con las demás pestañas de esa tabla y reutiliza la estructura
+// si alguna ya la leyó.
+func (m *Model) newView(name string) *tableView {
+	v := newTableView(name)
+	v.pend = m.pendOf(name)
+	for _, t := range m.tabs {
+		if o := t.views[name]; o != nil && o.schema != nil {
+			v.setSchema(o.schema)
+			break
+		}
+	}
+	return v
+}
+
+func (m *Model) pendOf(name string) *pending {
+	p, ok := m.pend[name]
+	if !ok {
+		p = newPending()
+		m.pend[name] = p
+	}
+	return p
+}
+
+// viewsOf recorre el estado de una tabla en todas las pestañas.
+func (m *Model) viewsOf(name string, fn func(*tableView)) {
+	for _, t := range m.tabs {
+		if v := t.views[name]; v != nil {
+			fn(v)
+		}
+	}
+}
+
+func (m *Model) tableInfo(name string) *Table {
+	for i := range m.tables {
+		if m.tables[i].Name == name {
+			return &m.tables[i]
+		}
+	}
+	return nil
+}
+
+// --- Tareas ------------------------------------------------------------------
+
+type (
+	tablesMsg struct {
+		list []Table
+		err  error
+	}
+	loadedMsg struct {
+		v      *tableView
+		gen    int
+		schema *Schema
+		res    *Result
+		err    error
+		more   bool // página siguiente: se agrega a lo que ya hay
+		only   bool // solo filas (el esquema ya estaba)
+	}
+	previewMsg struct{ gen int }
+	appliedMsg struct {
+		v   *tableView
+		n   int
+		err error
+	}
+)
+
+func (m *Model) loadTables() tea.Cmd {
+	src := m.o.Source
+	m.loadingT = true
+	return func() tea.Msg {
+		ctx, cancel := context.WithTimeout(context.Background(), queryTimeout)
+		defer cancel()
+		list, err := src.Tables(ctx)
+		return tablesMsg{list: list, err: err}
+	}
+}
+
+// load pide el esquema (si falta) y la primera página de la tabla.
+func (m *Model) load(name string) tea.Cmd {
+	v := m.viewOf(name)
+	if v.loading || v.schema != nil && v.res != nil && !v.stale {
+		return nil
+	}
+	return m.query(v, false)
+}
+
+// query pide filas con el filtro aplicado. more pide la página siguiente.
+func (m *Model) query(v *tableView, more bool) tea.Cmd {
+	v.gen++
+	v.loading, v.since, v.more, v.stale = true, m.now, more, false
+	if !more {
+		v.resErr = nil
+	}
+	gen, src, name := v.gen, m.o.Source, v.name
+	q := Query{Table: name, Where: v.where, Order: v.order, Limit: v.limit}
+	if more && v.res != nil {
+		q.Offset = len(v.res.Rows)
+		if v.toEnd {
+			q.Limit = min(v.res.Total-q.Offset, maxJump)
+		}
+	}
+	needSchema := v.schema == nil
+	return func() tea.Msg {
+		ctx, cancel := context.WithTimeout(context.Background(), queryTimeout)
+		defer cancel()
+		msg := loadedMsg{v: v, gen: gen, more: more, only: !needSchema}
+		if needSchema {
+			msg.schema, msg.err = src.Describe(ctx, name)
+			if msg.err != nil {
+				return msg
+			}
+		}
+		msg.res, msg.err = src.Query(ctx, q)
+		return msg
+	}
+}
+
+// Update procesa una tecla, el ratón o el resultado de una tarea.
+func (m *Model) Update(msg tea.Msg) tea.Cmd {
+	m.now = time.Now()
+	var cmd tea.Cmd
+	switch msg := msg.(type) {
+	case tea.KeyPressMsg:
+		cmd = m.key(msg)
+	case tea.PasteMsg:
+		cmd = m.paste(msg.Content)
+	case tea.MouseMsg:
+		cmd = m.mouse(msg)
+	case tablesMsg:
+		cmd = m.onTables(msg)
+	case loadedMsg:
+		cmd = m.onLoaded(msg)
+	case previewMsg:
+		if msg.gen == m.pgen && m.table != "" {
+			cmd = m.load(m.table)
+		}
+	case appliedMsg:
+		cmd = m.onApplied(msg)
+	}
+	m.clamp()
+	return cmd
+}
+
+func (m *Model) onTables(msg tablesMsg) tea.Cmd {
+	m.loadingT = false
+	m.tablesErr = msg.err
+	if msg.err != nil {
+		m.notify("No se pudieron leer las tablas: "+msg.err.Error(), toastErr)
+		return nil
+	}
+	m.tables = msg.list
+	m.resort(true)
+	if !m.started {
+		m.started = true
+		if sp := m.base.Space; sp != nil && len(sp.Tabs) > 0 {
+			if cmd, ok := m.restore(sp); ok {
+				return cmd
+			}
+		}
+	}
+	start := m.table
+	if start == "" && m.o.Table != "" && m.tableInfo(m.o.Table) != nil {
+		start = m.o.Table
+		m.focus = focusMain
+	}
+	if start == "" {
+		// Se abre en la primera de la lista: la fijada o la que más se usa.
+		start = m.side.firstTable()
+	}
+	if start == "" {
+		return nil
+	}
+	m.side.moveTo(start)
+	m.table = start
+	if m.focus == focusMain {
+		m.countUse()
+	}
+	return m.load(start)
+}
+
+func (m *Model) onLoaded(msg loadedMsg) tea.Cmd {
+	v := msg.v
+	if v == nil || msg.gen != v.gen {
+		return nil
+	}
+	v.loading = false
+	if msg.schema != nil {
+		v.setSchema(msg.schema)
+	}
+	if msg.err != nil {
+		if v.schema == nil {
+			v.schemaErr = msg.err
+		} else {
+			v.resErr = msg.err
+		}
+		return nil
+	}
+	if msg.more && v.res != nil {
+		v.res.Rows = append(v.res.Rows, msg.res.Rows...)
+		v.res.Total, v.res.Elapsed = msg.res.Total, msg.res.Elapsed
+		if v.toEnd {
+			v.toEnd = false
+			v.row, v.recAt = v.rowCount()-1, m.now
+			if len(v.res.Rows) < v.res.Total {
+				m.notify("Hay más de "+grouped(maxJump)+" filas: filtra u ordena al revés para ver las últimas", toastWarn)
+			}
+		}
+	} else {
+		v.res = msg.res
+		v.measure()
+		m.chooseLayout(v)
+		if v.wantRow >= 0 {
+			v.row, v.rowOff = v.wantRow, v.wantOff
+			v.wantRow = -1
+		}
+	}
+	v.row = min(v.row, max(v.rowCount()-1, 0))
+	return nil
+}
+
+func (m *Model) onApplied(msg appliedMsg) tea.Cmd {
+	v := msg.v
+	v.applying = false
+	if msg.err != nil {
+		m.notify("No se guardó: "+msg.err.Error(), toastErr)
+		return nil
+	}
+	v.pend.reset()
+	m.notify(plural(msg.n, "cambio guardado", "cambios guardados")+" en "+v.name, toastOK)
+	if t := m.tableInfo(v.name); t != nil && v.res != nil {
+		t.Rows += v.insertedDelta
+	}
+	v.insertedDelta = 0
+	// Todas las pestañas de la tabla vuelven a leer: la del frente ya, las
+	// demás al mostrarse.
+	m.viewsOf(v.name, func(o *tableView) { o.stale = true })
+	if cur := m.view(); cur != nil && cur.name == v.name {
+		return m.query(cur, false)
+	}
+	return nil
+}
+
+// chooseLayout decide, al cargar una tabla por primera vez, si se ve como
+// tabla o como registro: lo que el usuario eligió la última vez o, si nunca
+// eligió, como registro cuando la tabla entera es una sola fila (las de
+// configuración, por ejemplo).
+func (m *Model) chooseLayout(v *tableView) {
+	if v.layoutSet || v.res == nil {
+		return
+	}
+	v.layoutSet = true
+	switch m.base.Views[v.name] {
+	case config.ViewRecord:
+		v.vertical = true
+	case config.ViewTable:
+	default:
+		if v.where == "" && v.res.Total == 1 {
+			v.vertical, v.autoVertical = true, true
+		}
+	}
+}
+
+// toggleVertical cambia entre ver la tabla y ver un registro a la vez, y lo
+// recuerda para esa tabla.
+func (m *Model) toggleVertical(v *tableView) {
+	v.vertical, v.autoVertical, v.layoutSet = !v.vertical, false, true
+	v.recAt = m.now
+	if m.base.Views == nil {
+		m.base.Views = map[string]string{}
+	}
+	if v.vertical {
+		m.base.Views[v.name] = config.ViewRecord
+		m.notify("Vista de registro · ←→ cambia de fila, ↑↓ de columna", toastInfo)
+	} else {
+		m.base.Views[v.name] = config.ViewTable
+		m.notify("Vista de tabla", toastInfo)
+	}
+	m.savePrefs()
+}
+
+// --- Foco y navegación -------------------------------------------------------
+
+// show cambia la tabla que se muestra. preview: viene de recorrer la lista
+// (se espera un instante antes de pedir los datos).
+func (m *Model) show(name string, preview bool) tea.Cmd {
+	if name == "" {
+		return nil
+	}
+	if m.edit != nil {
+		m.edit = nil
+	}
+	if !preview {
+		m.browsing = false
+	} else if !m.browsing {
+		m.browsing, m.before = true, m.table
+	}
+	m.table = name
+	v := m.viewOf(name)
+	if v.res != nil && !v.stale {
+		return nil
+	}
+	if !preview {
+		return m.load(name)
+	}
+	m.pgen++
+	gen := m.pgen
+	if v.schema == nil {
+		v.since = m.now
+	}
+	return tea.Tick(previewDelay, func(time.Time) tea.Msg { return previewMsg{gen: gen} })
+}
+
+// countUse registra el uso de la tabla que se muestra (una vez por visita).
+func (m *Model) countUse() {
+	v := m.view()
+	if v == nil || v.counted {
+		return
+	}
+	v.counted = true
+	m.base.Use(v.name, m.now)
+	m.savePrefs()
+}
+
+func (m *Model) setFocus(f focus) tea.Cmd {
+	if f == focusMain && m.table == "" {
+		return nil
+	}
+	m.focus = f
+	if f == focusMain || f == focusBar {
+		m.browsing = false
+		m.countUse()
+		if v := m.view(); v != nil && v.res == nil && !v.loading {
+			return m.load(v.name)
+		}
+	}
+	return nil
+}
+
+func (m *Model) setTab(t tab) {
+	if t == m.tab || t < 0 || t >= tabCount {
+		return
+	}
+	g := m.geom()
+	x, w := m.tabSlot(g, m.tab)
+	if m.now.Sub(m.tabAt) < tabDur {
+		x, w = m.underline(g)
+	}
+	m.tabX0 = [2]int{x, w}
+	m.tab, m.tabAt = t, m.now
+	if m.focus == focusBar && t != tabData {
+		m.focus = focusMain
+	}
+	if m.table != "" && m.focus != focusTables {
+		m.focus = focusMain
+	}
+}
+
+// leave pide volver a las conexiones. Si hay cambios sin guardar, primero
+// pregunta qué hacer con ellos; después, si guardar el espacio de trabajo.
+func (m *Model) leave() {
+	n, tables := m.pendingCount()
+	if n > 0 {
+		m.modal = &leaveConfirm{changes: n, tables: tables}
+		return
+	}
+	m.askSpace()
+}
+
+// pendingCount cuenta los cambios sin guardar de todas las tablas.
+func (m *Model) pendingCount() (changes, tables int) {
+	for _, p := range m.pend {
+		if c := p.count(); c > 0 {
+			changes += c
+			tables++
+		}
+	}
+	return changes, tables
+}
+
+// follow abre otra tabla filtrada (al seguir una relación) en una pestaña
+// nueva junto a la actual; «<» regresa a la de origen. Si ya hay una pestaña
+// con esa tabla y ese filtro, se pasa a ella.
+func (m *Model) follow(table, where string) tea.Cmd {
+	if m.tableInfo(table) == nil {
+		m.notify("La tabla "+table+" no está en esta base", toastWarn)
+		return nil
+	}
+	cmd := m.openTab(table, where, true, true)
+	if where != "" {
+		m.notify(table+" · "+where, toastInfo)
+	}
+	return cmd
+}
+
+// back regresa a la pestaña desde la que se abrió la actual.
+func (m *Model) back() tea.Cmd {
+	if i := m.tabIndex(m.opener); i >= 0 {
+		return m.switchTab(i)
+	}
+	m.notify("Esta pestaña no se abrió desde otra", toastInfo)
+	return nil
+}
+
+// --- Teclado -----------------------------------------------------------------
+
+func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
+	if m.edit != nil {
+		return m.edit.key(m, k)
+	}
+	if m.modal != nil {
+		cur := m.modal
+		done, cmd := cur.update(m, k)
+		if done && m.modal == cur { // una ventana puede abrir la siguiente
+			m.modal = nil
+		}
+		return cmd
+	}
+	if m.focus == focusBar {
+		return m.barKey(k)
+	}
+	if m.focus == focusTables && m.side.searching {
+		return m.searchKey(k)
+	}
+	s := k.String()
+	if cmd, ok := m.tabKey(s); ok {
+		return cmd
+	}
+	switch s {
+	case "tab", "shift+tab":
+		if m.focus == focusTables {
+			return m.setFocus(focusMain)
+		}
+		return m.setFocus(focusTables)
+	case "?":
+		m.modal = helpModal{}
+		return nil
+	case "ctrl+s":
+		return m.review()
+	case "1", "2", "3", "4", "5", "6":
+		m.setTab(tab(s[0] - '1'))
+		return nil
+	case "[":
+		m.setTab((m.tab + tabCount - 1) % tabCount)
+		return nil
+	case "]":
+		m.setTab((m.tab + 1) % tabCount)
+		return nil
+	case "q":
+		m.leave()
+		return nil
+	}
+	if m.focus == focusTables {
+		return m.sideKey(k)
+	}
+	if m.tab == tabData {
+		return m.gridKey(k)
+	}
+	return m.listKey(k)
+}
+
+func (m *Model) paste(s string) tea.Cmd {
+	switch {
+	case m.edit != nil && m.edit.area != nil:
+		if !m.edit.readOnly {
+			m.edit.area.insert(s)
+			m.edit.null = false
+		}
+	case m.edit != nil:
+		m.edit.in.insert(s)
+	case m.focus == focusBar:
+		if v := m.view(); v != nil {
+			v.field(m.barField).insert(s)
+		}
+	case m.focus == focusTables && m.side.searching:
+		m.side.query += s
+		m.resort(false)
+	}
+	return nil
+}
+
+func plural(n int, one, many string) string {
+	if n == 1 {
+		return "1 " + one
+	}
+	return itoa(n) + " " + many
+}

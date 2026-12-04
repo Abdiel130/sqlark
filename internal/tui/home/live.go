@@ -124,6 +124,7 @@ func (m *Model) connect(name string, password ...string) tea.Cmd {
 }
 
 func (m *Model) fail(name string, err error) {
+	delete(m.openAfter, name)
 	st := m.state(name)
 	st.status, st.err, st.since = statusFailed, err, m.now
 	m.notify(name+": "+errText(err), toastErr)
@@ -154,7 +155,9 @@ func (m *Model) onConnected(msg connectedMsg) tea.Cmd {
 	m.rebuild("")
 	srv := msg.sess.Server
 	m.notify(msg.name+" "+"conectada · "+srv.Flavor+" "+srv.Version, toastOK)
-	return m.loadDatabases(msg.name)
+	cmd := m.loadDatabases(msg.name)
+	m.afterConnect(msg.name)
+	return cmd
 }
 
 // loadDatabases pide la lista de bases; si el motor no lista bases, pide
@@ -250,6 +253,9 @@ func (m *Model) onListed(msg listedMsg) tea.Cmd {
 		}
 	}
 	m.rebuild("")
+	if !msg.tables {
+		m.afterConnect(msg.name)
+	}
 	return cmd
 }
 

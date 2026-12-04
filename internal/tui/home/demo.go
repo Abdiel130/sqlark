@@ -106,6 +106,9 @@ func Demo(root string, now time.Time) (*config.File, error) {
 			PasswordEnv: "SQLARK_TEST_PASSWORD", Group: "Pruebas locales"},
 		{Name: "mariadb-docker", URL: "mariadb://root@127.0.0.1:13307/sqlark",
 			PasswordEnv: "SQLARK_TEST_PASSWORD", Group: "Pruebas locales"},
+		// Modo producción: se edita, pero cada guardado se revisa y confirma.
+		{Name: "mariadb-produccion", URL: "mariadb://root@127.0.0.1:13307/hotel_produccion", Production: true,
+			PasswordEnv: "SQLARK_TEST_PASSWORD", Group: "Pruebas locales"},
 		{Name: "inventario-casa", Path: filepath.Join(root, "datos/inventario.sqlite")},
 	}
 	for _, c := range manual {

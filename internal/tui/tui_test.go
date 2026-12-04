@@ -12,6 +12,8 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/Abdiel130/sqlark/internal/config"
+	_ "github.com/Abdiel130/sqlark/internal/drivers/all"
+	"github.com/Abdiel130/sqlark/internal/tui/home"
 )
 
 // TestDelArranqueALaPantallaPrincipal: una tecla adelanta el splash, al
@@ -53,5 +55,80 @@ func TestSinSplashYSalir(t *testing.T) {
 	}
 	if _, cmd := m.Update(tea.KeyPressMsg{Code: 'q', Text: "q"}); cmd == nil {
 		t.Error("q debe salir")
+	}
+}
+
+// drain corre las tareas en orden y entrega sus resultados (sin cuadros).
+func drain(m *model, cmd tea.Cmd) {
+	queue := []tea.Cmd{cmd}
+	for len(queue) > 0 {
+		c := queue[0]
+		queue = queue[1:]
+		if c == nil {
+			continue
+		}
+		switch msg := c().(type) {
+		case nil, frameMsg:
+		case tea.BatchMsg:
+			queue = append(queue, msg...)
+		default:
+			_, next := m.Update(msg)
+			queue = append(queue, next)
+		}
+	}
+}
+
+// TestAbrirUnaBaseYVolver: Enter en una conexión abre la vista de base con
+// el telón; q vuelve a las conexiones cerrándolo sobre la misma fila.
+func TestAbrirUnaBaseYVolver(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("HOME", root)
+	f, err := home.Demo(root, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := newModel(Options{Version: "0.0.0", NoSplash: true, Store: config.NewMemoryStore(f)})
+	t.Cleanup(func() { _ = m.home.Close() })
+	m.Init()
+	m.Update(tea.WindowSizeMsg{Width: 120, Height: 32})
+	for range 60 {
+		if n := m.home.Selected(); n != nil && n.Name == "inventario-casa" {
+			break
+		}
+		m.Update(tea.KeyPressMsg{Code: tea.KeyDown})
+	}
+	_, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	drain(m, cmd)
+	if m.db == nil || m.curtain == nil || !m.curtain.opening {
+		t.Fatal("Enter abre la vista de base con la transición")
+	}
+	if v := m.View(); v.MouseMode != tea.MouseModeCellMotion || !strings.Contains(v.WindowTitle, "inventario-casa") {
+		t.Error("el ratón está activo y el título dice qué base está abierta")
+	}
+	m.Update(frameMsg(m.curtain.start.Add(openDur / 2)))
+	if lines := m.screen(); len(lines) != 32 {
+		t.Fatalf("a media transición la pantalla mide la terminal: %d", len(lines))
+	}
+	m.Update(frameMsg(m.curtain.start.Add(openDur)))
+	if m.curtain != nil {
+		t.Fatal("la transición termina")
+	}
+	if !strings.Contains(ansi.Strip(m.View().Content), "datos de ejemplo") {
+		t.Error("se ve la vista de base")
+	}
+	m.Update(tea.KeyPressMsg{Code: 'q', Text: "q"})
+	if m.db == nil || !strings.Contains(ansi.Strip(m.View().Content), "¿Guardar el espacio de trabajo?") {
+		t.Fatal("q pregunta si guardar el espacio de trabajo")
+	}
+	m.Update(tea.KeyPressMsg{Code: 'n', Text: "n"})
+	if m.db != nil || m.curtain == nil || m.curtain.opening {
+		t.Fatal("al responder, vuelve a las conexiones cerrando el telón")
+	}
+	m.Update(frameMsg(m.curtain.start.Add(closeDur)))
+	if m.curtain != nil || !strings.Contains(ansi.Strip(m.View().Content), "inventario-casa") {
+		t.Error("de vuelta en la pantalla principal")
+	}
+	if _, cmd := m.Update(tea.KeyPressMsg{Code: 'q', Text: "q"}); cmd == nil {
+		t.Error("en la pantalla principal, q sale")
 	}
 }

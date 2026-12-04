@@ -169,7 +169,7 @@ Regla: **la UI y los features nunca escriben SQL a mano**; piden al `Dialect` qu
 | Exportar | `Ctrl+Shift+E` |
 | Importar | `Ctrl+Shift+I` |
 | Filtro rápido | `f` |
-| Copiar celda / fila | `y` / `Y` |
+| Copiar celda / fila | `c` / `C` |
 | Pestañas | `Ctrl+T`, `Ctrl+W`, `Alt+1..9` |
 
 Soporte opcional de modo vim (`hjkl`) sin que estorbe al flujo "normal".
