@@ -54,9 +54,18 @@ path = "~/datos/inventario.sqlite"
 ```
 
 Campos: `name` (obligatorio), `url`, `driver`, `host`, `port`, `user`,
-`database`, `path`, `params`, `read_only`, `password_env`, `password_cmd`,
-`group`. Si se usan `url` y campos sueltos a la vez, los campos sueltos ganan.
-Una clave desconocida es error (para detectar erratas).
+`database`, `path`, `params`, `read_only`, `production`, `password_env`,
+`password_cmd`, `group`. Si se usan `url` y campos sueltos a la vez, los
+campos sueltos ganan. Una clave desconocida es error (para detectar erratas).
+
+Cada conexión trabaja en uno de tres modos (en el formulario, «Modo»):
+
+- **Lectura y escritura** (por omisión): `ctrl+s` guarda los cambios sin
+  preguntar.
+- **Producción** (`production = true`): se edita igual, pero `ctrl+s` muestra
+  los cambios y pide confirmarlos antes de guardar.
+- **Solo lectura** (`read_only = true`): no se escribe en la base. Manda sobre
+  `production` si las dos están puestas.
 
 ### Lo que guarda la interfaz
 

@@ -94,7 +94,7 @@ func connNode(c config.Connection, used map[string]time.Time, now time.Time) *No
 	cfg, err := c.Config()
 	v := &Conn{
 		Driver: engineHint(c, cfg), Host: cfg.Host, Port: cfg.Port, User: cfg.User, Database: cfg.Database,
-		ReadOnly: cfg.ReadOnly || c.ReadOnly, PasswordFrom: c.PasswordSource(),
+		ReadOnly: cfg.ReadOnly || c.ReadOnly, Production: c.IsProduction() && !cfg.ReadOnly, PasswordFrom: c.PasswordSource(),
 		EnvFile: display(c.EnvFile), EnvKeys: c.Env.Keys(), Project: c.Project,
 		LastUsed: ago(used[c.Name], now), Err: err,
 	}

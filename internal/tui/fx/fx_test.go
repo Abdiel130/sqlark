@@ -117,3 +117,34 @@ func TestFillMantieneElFondo(t *testing.T) {
 		t.Error("las secuencias del lienzo también conservan el fondo")
 	}
 }
+
+func TestTelonAbreDesdeLaFilaYTermina(t *testing.T) {
+	from := make([]string, 10)
+	to := make([]string, 10)
+	for i := range from {
+		from[i] = strings.Repeat("a", 20)
+		to[i] = strings.Repeat("b", 20)
+	}
+	if got := Split(from, to, 6, 0.3, 0, theme.Alba); ansi.Strip(strings.Join(got, "")) != strings.Repeat("a", 200) {
+		t.Error("al inicio se ve la pantalla de origen")
+	}
+	if got := Split(from, to, 6, 0.3, 1, theme.Alba); strings.Join(got, "") != strings.Repeat("b", 200) {
+		t.Error("al final se ve la pantalla nueva")
+	}
+	mid := Split(from, to, 6, 0.3, 0.5, theme.Alba)
+	if len(mid) != 10 {
+		t.Fatalf("mide lo mismo: %d", len(mid))
+	}
+	var rows []string
+	for _, l := range mid {
+		if w := ansi.StringWidth(l); w != 20 {
+			t.Fatalf("cada línea mide el ancho: %d", w)
+		}
+		rows = append(rows, ansi.Strip(l)[:1])
+	}
+	got := strings.Join(rows, "")
+	// Arriba lo viejo, en medio lo nuevo enmarcado por horizontes, abajo lo viejo.
+	if !strings.HasPrefix(got, "a") || !strings.HasSuffix(got, "a") || !strings.Contains(got, "b") || strings.Count(got, "a") < 2 {
+		t.Errorf("a media transición el telón está abierto en medio: %q", got)
+	}
+}

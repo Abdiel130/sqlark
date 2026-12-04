@@ -2,8 +2,9 @@
 // Copyright (C) 2026 Abdiel Chávez
 
 // Package tui es el motor de la interfaz interactiva de sqlark. Orquesta el
-// arranque (splash) y la pantalla principal, lleva el reloj de las animaciones
-// y elige el tema según el fondo de la terminal.
+// arranque (splash), la pantalla principal y la vista de base (con la
+// transición entre ellas), lleva el reloj de las animaciones y elige el tema
+// según el fondo de la terminal.
 //
 // Solo dibuja cuadros mientras algo se mueve: en reposo no consume CPU.
 package tui
@@ -19,6 +20,8 @@ import (
 
 	"github.com/Abdiel130/sqlark/internal/config"
 	"github.com/Abdiel130/sqlark/internal/theme"
+	"github.com/Abdiel130/sqlark/internal/tui/dbview"
+	"github.com/Abdiel130/sqlark/internal/tui/fx"
 	"github.com/Abdiel130/sqlark/internal/tui/home"
 	"github.com/Abdiel130/sqlark/internal/tui/splash"
 )
@@ -35,6 +38,8 @@ type Options struct {
 	Demo bool
 	// Store es donde se leen y guardan las conexiones (nil: connections.toml).
 	Store config.Store
+	// Prefs guarda las preferencias de la interfaz (nil: prefs.toml).
+	Prefs config.PrefsStore
 	// Timeout para conectar y listar (cero: el de la pantalla principal).
 	Timeout time.Duration
 
@@ -66,6 +71,14 @@ func Run(ctx context.Context, o Options) error {
 			_ = store.Touch(name, at)
 		}
 		o.Store = store
+		o.Prefs = config.NewMemoryPrefs()
+	}
+	if o.Prefs == nil {
+		if p, err := config.OpenPrefs(); err == nil {
+			o.Prefs = p
+		} else {
+			o.Prefs = config.NewMemoryPrefs()
+		}
 	}
 	if o.Store == nil {
 		s, err := config.OpenStore()
@@ -89,18 +102,43 @@ func tick() tea.Cmd {
 	return tea.Tick(frameRate, func(t time.Time) tea.Msg { return frameMsg(t) })
 }
 
+// Duraciones de la transición entre conexiones y vista de base: abrir se
+// toma un poco más (es la llegada); volver es más rápido.
+const (
+	openDur  = 340 * time.Millisecond
+	closeDur = 240 * time.Millisecond
+)
+
+// curtain es la transición entre la pantalla principal y la vista de base:
+// la pantalla se abre como telón desde la fila elegida y, al volver, se
+// cierra sobre ella. Es solo de dibujo: las teclas ya van a la pantalla nueva.
+type curtain struct {
+	start   time.Time
+	opening bool
+	pivot   int
+	anchor  float64
+	frozen  []string // la vista de base al cerrarse (ya no existe)
+}
+
 type model struct {
 	th      theme.Theme
 	w, h    int
 	start   time.Time
+	now     time.Time
 	splash  *splash.Splash // nil cuando terminó
 	home    *home.Model
+	db      *dbview.Model // nil en la pantalla principal
+	curtain *curtain
+	prefs   config.PrefsStore
 	ticking bool
 }
 
 func newModel(o Options) *model {
 	th := theme.Default()
-	m := &model{th: th, home: home.New(th, o.Version, home.Options{Store: o.Store, Timeout: o.Timeout})}
+	if o.Prefs == nil {
+		o.Prefs = config.NewMemoryPrefs()
+	}
+	m := &model{th: th, prefs: o.Prefs, home: home.New(th, o.Version, home.Options{Store: o.Store, Timeout: o.Timeout})}
 	if !o.NoSplash {
 		m.splash = splash.New(th, o.Version)
 	}
@@ -121,19 +159,32 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.WindowSizeMsg:
 		m.w, m.h = msg.Width, msg.Height
 		m.home.Resize(m.w, m.h)
+		if m.db != nil {
+			m.db.Resize(m.w, m.h)
+		}
 		if m.splash != nil {
 			m.splash.Resize(m.w, m.h)
 		}
 	case tea.BackgroundColorMsg:
 		m.th = theme.ForBackground(msg.IsDark())
 		m.home.SetTheme(m.th)
+		if m.db != nil {
+			m.db.SetTheme(m.th)
+		}
 		if m.splash != nil {
 			m.splash.SetTheme(m.th)
 		}
 	case frameMsg:
 		m.ticking = false
 		now := time.Time(msg)
+		m.now = now
 		m.home.Tick(now)
+		if m.db != nil {
+			m.db.Tick(now)
+		}
+		if c := m.curtain; c != nil && now.Sub(c.start) >= m.curtainDur() {
+			m.curtain = nil
+		}
 		if m.splash != nil {
 			m.splash.Advance(now.Sub(m.start))
 			if m.splash.Done() {
@@ -148,22 +199,84 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.splash.Skip()
 			break
 		}
+		if m.db != nil {
+			cmd := m.db.Update(msg)
+			m.afterDB()
+			return m, tea.Batch(cmd, m.keepTicking())
+		}
 		cmd := m.home.Update(msg)
 		if m.home.Quit() {
 			return m, tea.Quit
 		}
-		return m, tea.Batch(cmd, m.keepTicking())
+		return m, tea.Batch(cmd, m.openDB(), m.keepTicking())
+	case tea.MouseMsg:
+		if m.splash != nil {
+			break
+		}
+		if m.db != nil {
+			cmd := m.db.Update(msg)
+			m.afterDB()
+			return m, tea.Batch(cmd, m.keepTicking())
+		}
+		cmd := m.home.Mouse(msg)
+		return m, tea.Batch(cmd, m.openDB(), m.keepTicking())
 	default:
-		// Resultados de las tareas de la pantalla principal (conectar, listar…).
+		// Resultados de tareas: cada pantalla toma los suyos e ignora el resto.
 		cmd := m.home.Update(msg)
-		return m, tea.Batch(cmd, m.keepTicking())
+		var dbCmd tea.Cmd
+		if m.db != nil {
+			dbCmd = m.db.Update(msg)
+		}
+		return m, tea.Batch(cmd, dbCmd, m.openDB(), m.keepTicking())
 	}
 	return m, m.keepTicking()
 }
 
+func (m *model) curtainDur() time.Duration {
+	if m.curtain != nil && m.curtain.opening {
+		return openDur
+	}
+	return closeDur
+}
+
+// openDB abre la vista de base si la pantalla principal lo pidió.
+func (m *model) openDB() tea.Cmd {
+	req, ok := m.home.TakeOpen()
+	if !ok {
+		return nil
+	}
+	m.db = dbview.New(m.th, dbview.Options{
+		// Por ahora la vista muestra datos de ejemplo: la lectura real de
+		// filas y estructura llega con la siguiente fase del motor.
+		Source:     dbview.NewDemoSource(35 * time.Millisecond),
+		Prefs:      m.prefs,
+		Conn:       req.Conn,
+		Database:   req.Database,
+		Engine:     req.Engine,
+		Server:     req.Server,
+		ReadOnly:   req.ReadOnly,
+		Production: req.Production,
+		Demo:       true,
+		Table:      req.Table,
+	})
+	m.db.Resize(m.w, m.h)
+	m.curtain = &curtain{start: time.Now(), opening: true, pivot: req.Y, anchor: req.Anchor}
+	return m.db.Init()
+}
+
+// afterDB vuelve a la pantalla principal si la vista de base se cerró.
+func (m *model) afterDB() {
+	if m.db == nil || !m.db.Closed() {
+		return
+	}
+	m.curtain = &curtain{start: time.Now(), pivot: m.home.CursorY(), anchor: m.home.CursorAnchor(), frozen: m.db.Lines()}
+	m.db = nil
+}
+
 // keepTicking pide el siguiente cuadro solo si hay algo animándose.
 func (m *model) keepTicking() tea.Cmd {
-	if m.ticking || (m.splash == nil && !m.home.Animating()) {
+	busy := m.splash != nil || m.curtain != nil || m.home.Animating() || (m.db != nil && m.db.Animating())
+	if m.ticking || !busy {
 		return nil
 	}
 	m.ticking = true
@@ -173,7 +286,7 @@ func (m *model) keepTicking() tea.Cmd {
 func (m *model) View() tea.View {
 	var content string
 	if m.w > 0 && m.h > 0 {
-		lines := m.home.Lines()
+		lines := m.screen()
 		if m.splash != nil {
 			content = m.splash.Render(lines)
 		} else {
@@ -183,11 +296,42 @@ func (m *model) View() tea.View {
 	v := tea.NewView(content)
 	v.AltScreen = true
 	v.WindowTitle = "sqlark"
+	if m.db != nil {
+		v.WindowTitle = "sqlark · " + m.db.Title()
+	}
+	// El ratón funciona en todas las pantallas (clic, rueda y arrastrar).
+	v.MouseMode = tea.MouseModeCellMotion
 	// La identidad incluye el fondo: se pinta con la tinta (o el papel) del
 	// tema y la terminal recupera el suyo al salir.
 	v.BackgroundColor = m.th.P.Ink
 	v.ForegroundColor = m.th.P.Text
 	return v
+}
+
+// screen es la pantalla actual, con la transición si hay una en curso.
+func (m *model) screen() []string {
+	c := m.curtain
+	if c == nil {
+		if m.db != nil {
+			return m.db.Lines()
+		}
+		return m.home.Lines()
+	}
+	now := m.now
+	if now.IsZero() || now.Before(c.start) {
+		now = c.start
+	}
+	k := fx.Progress(now.Sub(c.start), 0, m.curtainDur())
+	if c.opening && m.db != nil {
+		return fx.Split(m.home.Lines(), m.db.Lines(), c.pivot, c.anchor, fx.OutCubic(k), m.th.P)
+	}
+	if !c.opening && c.frozen != nil {
+		return fx.Split(m.home.Lines(), c.frozen, c.pivot, c.anchor, 1-fx.InOutCubic(k), m.th.P)
+	}
+	if m.db != nil {
+		return m.db.Lines()
+	}
+	return m.home.Lines()
 }
 
 func join(lines []string) string {

@@ -1,4 +1,4 @@
-# version=0.2.0
+# version=0.3.0
 
 # Changelog
 
@@ -8,6 +8,46 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/)
 y el proyecto usa [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [Unreleased]
+
+## [0.3.0] - 2026-12-04
+
+Llega la vista de base, la pantalla donde se trabaja con los datos. Al
+entrar a una base se abren sus tablas a la izquierda y los datos a la
+derecha, con pestañas para tener varias tablas a la mano. Por ahora la
+vista muestra siempre datos de ejemplo, aunque entres desde una conexión
+real: leer y guardar en tu base llega en la siguiente etapa.
+
+### Added
+- **Vista de base**: al entrar a una base, una tabla o una conexión se abre
+  una pantalla con la lista de tablas y los datos de la elegida, con su
+  estructura aparte: columnas, índices, relaciones, la definición de la
+  tabla y su información general (tui 0.3.0, theme 0.3.0).
+- **Pestañas de trabajo**: cada pestaña es una tabla con su filtro, su orden
+  y tu posición. Al seguir una relación la otra tabla se abre en otra
+  pestaña ya filtrada, así no pierdes la fila de la que partiste
+  (tui 0.3.0).
+- **Espacio de trabajo que se recuerda**: al salir de una base sqlark
+  pregunta si guardar tus pestañas; si dices que sí, la próxima vez las
+  encuentras tal como las dejaste. Nunca guarda datos ni cambios pendientes
+  (tui 0.3.0, config 1.2.0).
+- **Lista de tablas a tu manera**: puedes ordenarla por uso, por las más
+  recientes, por las más frecuentes, alfabéticamente o acomodarla tú, y
+  fijar arriba las que más usas. sqlark recuerda el orden de cada base
+  (tui 0.3.0, config 1.2.0).
+- **Editar datos con revisión**: editas celdas, agregas, copias o marcas
+  filas para borrar, y los cambios se ven en su color hasta que los
+  revisas y guardas. Los campos JSON se editan ya formateados
+  (tui 0.3.0, theme 0.3.0).
+- **Filtrar, ordenar y copiar**: filtras escribiendo la condición o desde el
+  valor de una celda, ordenas por cualquier columna y copias una celda, la
+  fila o solo las columnas que elijas. La ficha y la vista de registro
+  muestran una fila completa a la vez (tui 0.3.0).
+- **Modo producción**: además de lectura y escritura o solo lectura, una
+  conexión puede marcarse como de producción. Ahí se edita igual, pero
+  antes de guardar sqlark te muestra los cambios y te pide confirmarlos
+  (config 1.2.0, tui 0.3.0).
+- **Base de pruebas de producción**: el entorno de pruebas trae una base
+  con datos de ejemplo para practicar el modo producción.
 
 ## [0.2.0] - 2026-12-04
 
