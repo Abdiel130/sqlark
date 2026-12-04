@@ -1,4 +1,4 @@
-# version=0.1.0
+# version=0.1.1
 
 # Changelog
 
@@ -8,6 +8,24 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/)
 y el proyecto usa [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [Unreleased]
+
+## [0.1.1] - 2026-12-04
+
+Esta versión no cambia nada de sqlark al usarlo: pone al día las
+herramientas que lo prueban, compilan y publican en GitHub, que estaban por
+quedar sin soporte. También ordena las actualizaciones automáticas de
+dependencias para que lleguen juntas y no como una lista de cambios sueltos.
+
+### Changed
+- **Herramientas de verificación al día**: las pruebas, la compilación y la
+  publicación en GitHub usan las versiones nuevas de sus herramientas, con
+  el entorno de ejecución que GitHub mantiene. La versión de Go y la del
+  revisor de código siguen siendo las mismas, así que sqlark se compila y se
+  revisa igual que antes.
+- **Actualizaciones de dependencias agrupadas**: las actualizaciones
+  automáticas llegan en una sola propuesta por tipo, una por semana para las
+  librerías de Go y una por mes para las herramientas de GitHub, en lugar de
+  una por cada dependencia.
 
 ## [0.1.0] - 2026-12-03
 
