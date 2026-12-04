@@ -10,6 +10,7 @@ y el proyecto usa [Versionado Semántico](https://semver.org/lang/es/).
 ## [Unreleased]
 
 ## [0.1.1] - 2026-12-04
+
 Esta versión no cambia nada de sqlark al usarlo: pone al día las
 herramientas que lo prueban, compilan y publican en GitHub, que estaban por
 quedar sin soporte. También ordena las actualizaciones automáticas de
