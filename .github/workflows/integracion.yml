@@ -35,7 +35,7 @@ jobs:
       SQLARK_TEST_MYSQL_DSN: mysql://root:sqlark@127.0.0.1:13306/sqlark
       SQLARK_TEST_MARIADB_DSN: mariadb://root:sqlark@127.0.0.1:13307/sqlark
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
