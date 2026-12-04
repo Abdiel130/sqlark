@@ -10,12 +10,14 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
+
+	"github.com/Abdiel130/sqlark/internal/config"
 )
 
 // TestDelArranqueALaPantallaPrincipal: una tecla adelanta el splash, al
 // terminar se ve la pantalla principal y ya no se piden más cuadros.
 func TestDelArranqueALaPantallaPrincipal(t *testing.T) {
-	m := newModel(Options{Version: "0.0.0"})
+	m := newModel(Options{Version: "0.0.0", Store: config.NewMemoryStore(nil)})
 	if m.Init() == nil {
 		t.Fatal("con splash, Init debe pedir el primer cuadro")
 	}
@@ -37,13 +39,13 @@ func TestDelArranqueALaPantallaPrincipal(t *testing.T) {
 	if !v.AltScreen || v.BackgroundColor == nil {
 		t.Error("la vista usa pantalla alterna y pinta el fondo del tema")
 	}
-	if !strings.Contains(ansi.Strip(v.Content), "CARPETAS DE PROYECTOS") {
+	if !strings.Contains(ansi.Strip(v.Content), "Aún no hay conexiones") {
 		t.Error("tras el arranque se ve la pantalla principal")
 	}
 }
 
 func TestSinSplashYSalir(t *testing.T) {
-	m := newModel(Options{Version: "0.0.0", NoSplash: true})
+	m := newModel(Options{Version: "0.0.0", NoSplash: true, Store: config.NewMemoryStore(nil)})
 	m.Init()
 	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
 	if m.splash != nil {

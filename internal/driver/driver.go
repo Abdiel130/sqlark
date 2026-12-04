@@ -15,6 +15,11 @@ package driver
 
 import (
 	"context"
+	"log/slog"
+	"maps"
+	"net"
+	"strconv"
+	"strings"
 	"time"
 )
 
@@ -112,4 +117,65 @@ func (c ConnConfig) Param(key string) string {
 		return ""
 	}
 	return c.Params[key]
+}
+
+// Clone devuelve una copia que no comparte el mapa de parámetros.
+func (c ConnConfig) Clone() ConnConfig {
+	c.Params = maps.Clone(c.Params)
+	return c
+}
+
+// redacted es lo que se muestra en lugar de la contraseña.
+const redacted = "xxxxx"
+
+// String describe la conexión sin la contraseña: así una ConnConfig impresa
+// por error (%v, %+v, logs) nunca la deja ver.
+func (c ConnConfig) String() string {
+	var b strings.Builder
+	b.WriteString(c.Driver)
+	b.WriteByte(' ')
+	if c.Path != "" {
+		b.WriteString(c.Path)
+	} else {
+		if c.User != "" {
+			b.WriteString(c.User)
+			if c.Password != "" {
+				b.WriteString(":" + redacted)
+			}
+			b.WriteByte('@')
+		}
+		b.WriteString(c.Address())
+		if c.Database != "" {
+			b.WriteString("/" + c.Database)
+		}
+	}
+	if c.ReadOnly {
+		b.WriteString(" (solo lectura)")
+	}
+	return b.String()
+}
+
+// GoString evita que %#v muestre la contraseña.
+func (c ConnConfig) GoString() string { return "driver.ConnConfig{" + c.String() + "}" }
+
+// LogValue evita que slog registre la contraseña.
+func (c ConnConfig) LogValue() slog.Value {
+	return slog.GroupValue(
+		slog.String("driver", c.Driver),
+		slog.String("host", c.Host),
+		slog.Int("port", c.Port),
+		slog.String("user", c.User),
+		slog.String("database", c.Database),
+		slog.String("path", c.Path),
+		slog.Bool("password", c.Password != ""),
+		slog.Bool("read_only", c.ReadOnly),
+	)
+}
+
+// Address es host:puerto (o la ruta del socket si Host es una ruta).
+func (c ConnConfig) Address() string {
+	if strings.HasPrefix(c.Host, "/") || c.Port == 0 {
+		return c.Host
+	}
+	return net.JoinHostPort(c.Host, strconv.Itoa(c.Port))
 }

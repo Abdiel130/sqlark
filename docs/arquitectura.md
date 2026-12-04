@@ -30,11 +30,14 @@ hablan con interfaces**, nunca con un motor concreto.
 | `internal/tui` | Interfaz interactiva: orquesta el arranque y la pantalla principal, el reloj de animaciones y el tema según el fondo. |
 | `internal/tui/fx` | Piezas comunes de movimiento y composición: lienzo de celdas, curvas de suavizado, horizonte de marca, superposición de ventanas. |
 | `internal/tui/splash` | Pantalla de arranque animada («amanecer»). |
-| `internal/tui/home` | Pantalla principal: árbol de conexiones, detalle y ventanas para agregar (por ahora con datos de demostración). |
-| `internal/config` | Rutas XDG, `connections.toml`, origen de contraseñas. |
+| `internal/tui/home` | Pantalla principal: árbol de conexiones (leído y guardado en `connections.toml`), conexiones vivas con sus bases y tablas, detalle y ventanas para agregar, mover y quitar. |
+| `internal/config` | Rutas XDG; lee y guarda `connections.toml` (carpetas, grupos, conexiones) de forma atómica; historial de uso; origen de contraseñas; detección de conexiones en `.env`. |
+| `internal/config/envfile` | Lector de archivos `.env` (comillas, multilínea, `${VAR}`); solo lee. |
+| `internal/session` | Motor de sesiones: resuelve lo que se pide abrir (nombre, URL o archivo), obtiene la contraseña sin guardarla, abre con el adaptador, explica los errores y mantiene las conexiones abiertas. CLI y TUI conectan solo por aquí. |
 | `internal/dsn` | Convierte URL o ruta de archivo en `driver.ConnConfig`. Solo consulta el registro. |
 | `internal/driver` | El contrato: interfaces, `Info`, `Status`, capacidades, errores, registro. |
 | `internal/driver/drivertest` | Suite de conformidad que todo motor debe pasar. |
+| `internal/driver/sqlbase` | Base común de los adaptadores sobre `database/sql`: pool, ping y validación al abrir, cierre único, sesión inicial (solo lectura), consultas con errores clasificados. |
 | `internal/drivers/*` | Un paquete por motor. Se registran en `init()`. |
 | `internal/drivers/all` | Importa todos los motores; es lo único que la CLI importa de ellos. |
 | `internal/buildinfo` | Versión, commit y fecha inyectados al compilar. |
@@ -110,10 +113,41 @@ driver de Go. El sabor real se detecta al conectar con `VERSION()`, y queda en
 
 ### Errores
 
-Los motores envuelven sus errores con categorías comunes (`ErrAuth`,
-`ErrUnreachable`, `ErrNotImplemented`, `ErrUnsupported`) usando `driver.Wrap`.
-La CLI/TUI decide qué mostrar según la categoría (por ejemplo, pedir la
-contraseña ante `ErrAuth`) sin conocer los códigos de cada motor.
+Los motores envuelven sus errores con categorías comunes usando `driver.Wrap`
+o `driver.Classify`:
+
+| Categoría | Cuándo |
+|---|---|
+| `ErrAuth` | usuario o contraseña rechazados, sin permiso |
+| `ErrUnreachable` | no se llega al servidor o no se abre el archivo |
+| `ErrTimeout` | el servidor no respondió a tiempo |
+| `ErrCanceled` | se canceló (Ctrl+C) |
+| `ErrNotFound` | la base de datos pedida no existe |
+| `ErrTLS` | falló el certificado o la negociación cifrada |
+| `ErrConfig` | falta un dato o un parámetro no es válido |
+| `ErrClosed` | la conexión ya se cerró |
+| `ErrNotImplemented`, `ErrUnsupported`, `ErrUnknownDriver` | motor planeado, capacidad no declarada, motor desconocido |
+
+`driver.ClassifyCommon` reconoce lo que no depende del motor (red, DNS, TLS,
+contexto); cada adaptador solo traduce sus códigos propios. `driver.Open`
+agrega la versión del adaptador a cualquier error, y `drivertest` verifica que
+los adaptadores respeten el contrato (`ErrNotFound`, `ErrClosed`,
+`ErrCanceled`). La CLI y la TUI deciden qué mostrar (pedir la contraseña,
+sugerir qué revisar) según la categoría, sin conocer los códigos de cada motor.
+
+### Sesiones
+
+`internal/session` es el único camino para conectar:
+
+- `session.FromArg` / `FromSaved` convierten un nombre guardado, una URL o un
+  archivo en un `Target` (sin contraseña a la vista).
+- `session.Open` obtiene la contraseña (variable, comando, `.env` o la que
+  escribe el usuario), abre con `driver.Open` y, si el servidor la rechaza sin
+  contraseña, la pide una vez.
+- `session.Manager` mantiene las conexiones abiertas: dos pedidos a la vez de
+  la misma conexión comparten un solo intento, una conexión caída se vuelve a
+  abrir y las contraseñas escritas solo viven en memoria mientras sqlark corre.
+- `ConnConfig` nunca muestra la contraseña al imprimirse ni en los registros.
 
 ## Decisiones
 

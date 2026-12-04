@@ -27,10 +27,11 @@ binario (`engine_version.go`, `EngineVersion()`). `sqlark version` muestra todos
 
 | Motor | Carpeta | Qué es |
 |---|---|---|
-| `driver` | `internal/driver` | Contrato de adaptadores: interfaces, capacidades, registro y `drivertest`. MAYOR = cambio que obliga a tocar los adaptadores. |
+| `driver` | `internal/driver` | Contrato de adaptadores: interfaces, capacidades, categorías de error, registro, `sqlbase` y `drivertest`. MAYOR = cambio que obliga a tocar los adaptadores. |
 | `cli` | `internal/cli` | Motor de comandos (`ping`, `ls`, `drivers`, `conn`, `version`). |
-| `config` | `internal/config` | Conexiones guardadas (`connections.toml`) y origen de contraseñas. MAYOR = formato del archivo. |
+| `config` | `internal/config` | Conexiones guardadas (`connections.toml`: carpetas, grupos y conexiones), historial de uso, origen de contraseñas y detección en `.env` (incluye `envfile`). MAYOR = formato del archivo. |
 | `dsn` | `internal/dsn` | Interpretación de URLs y rutas de archivo. |
+| `session` | `internal/session` | Sesiones: abrir, reutilizar y cerrar conexiones; contraseñas y explicación de errores. |
 | `theme` | `internal/theme` | Identidad visual: paleta, estilos, glifos y color de cada motor. MAYOR = cambio de papeles de la paleta que obliga a tocar la interfaz. |
 | `tui` | `internal/tui` | Interfaz interactiva (incluye `fx`, `splash` y `home`). |
 | `drivers/mysql` | `internal/drivers/mysql` | Adaptador MySQL / MariaDB. |

@@ -66,7 +66,7 @@ func ParseURL(raw string) (driver.ConnConfig, error) {
 		}
 	}
 
-	if isFileBased(info) {
+	if info.FileBased() {
 		cfg.Path = filePath(u)
 		if cfg.Path == "" {
 			return driver.ConnConfig{}, fmt.Errorf("falta la ruta del archivo en %q", raw)
@@ -109,12 +109,6 @@ func Redact(raw string) string {
 		return raw
 	}
 	return u.Redacted()
-}
-
-// isFileBased: los motores embebidos se reconocen por declarar extensiones
-// de archivo y no tener puerto.
-func isFileBased(info driver.Info) bool {
-	return len(info.FileExtensions) > 0 && info.DefaultPort == 0
 }
 
 func filePath(u *url.URL) string {

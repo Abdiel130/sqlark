@@ -15,11 +15,16 @@
 //   - Con conexión (cfg != nil): Ping, Server, Dialect y cada capacidad
 //     declarada en Info.Capabilities. Las capacidades no declaradas se saltan,
 //     así un motor experimental queda validado en lo que sí promete.
+//   - Contrato de errores: una conexión cerrada responde ErrClosed, una base
+//     que no existe responde ErrNotFound y una operación con el contexto
+//     cancelado responde ErrCanceled; así la interfaz reacciona igual con
+//     cualquier motor.
 package drivertest
 
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -111,6 +116,14 @@ func runLive(t *testing.T, d driver.Driver, cfg driver.ConnConfig) {
 		}
 	})
 
+	t.Run("ContextoCancelado", func(t *testing.T) {
+		cctx, ccancel := context.WithCancel(ctx)
+		ccancel()
+		if _, err := conn.Server(cctx); !errors.Is(err, driver.ErrCanceled) {
+			t.Fatalf("Server con el contexto cancelado debe devolver ErrCanceled, devolvió %v", err)
+		}
+	})
+
 	t.Run("Dialect", func(t *testing.T) {
 		dl := conn.Dialect()
 		if dl == nil {
@@ -142,13 +155,32 @@ func runLive(t *testing.T, d driver.Driver, cfg driver.ConnConfig) {
 			check(t, ctx, conn, cfg)
 		})
 	}
+
+	t.Run("Cerrada", func(t *testing.T) {
+		c, err := d.Open(ctx, cfg)
+		if err != nil {
+			t.Fatalf("Open: %v", err)
+		}
+		if err := c.Close(); err != nil {
+			t.Fatalf("Close: %v", err)
+		}
+		if err := c.Ping(ctx); !errors.Is(err, driver.ErrClosed) {
+			t.Errorf("Ping de una conexión cerrada debe devolver ErrClosed, devolvió %v", err)
+		}
+		if _, err := c.Server(ctx); !errors.Is(err, driver.ErrClosed) {
+			t.Errorf("Server de una conexión cerrada debe devolver ErrClosed, devolvió %v", err)
+		}
+	})
 }
+
+// missingDatabase es un nombre que ninguna prueba crea.
+const missingDatabase = "sqlark_no_existe_x9"
 
 // capChecks valida cada capacidad. Al crear una capacidad nueva en
 // driver.knownCapabilities hay que agregar aquí su verificación; si falta,
 // la suite falla para cualquier motor que la declare.
 var capChecks = map[driver.Capability]func(t *testing.T, ctx context.Context, c driver.Conn, cfg driver.ConnConfig){
-	driver.CapDatabases: func(t *testing.T, ctx context.Context, c driver.Conn, _ driver.ConnConfig) {
+	driver.CapDatabases: func(t *testing.T, ctx context.Context, c driver.Conn, cfg driver.ConnConfig) {
 		l, ok := c.(driver.DatabaseLister)
 		if !ok {
 			t.Fatal("declara CapDatabases pero no implementa driver.DatabaseLister")
@@ -160,14 +192,29 @@ var capChecks = map[driver.Capability]func(t *testing.T, ctx context.Context, c 
 		if len(dbs) == 0 {
 			t.Fatal("Databases devolvió una lista vacía")
 		}
+		if cfg.Database != "" && cfg.Path == "" && !slices.Contains(dbs, cfg.Database) {
+			t.Errorf("Databases no incluye la base de la conexión %q: %v", cfg.Database, dbs)
+		}
 	},
 	driver.CapTables: func(t *testing.T, ctx context.Context, c driver.Conn, cfg driver.ConnConfig) {
 		l, ok := c.(driver.TableLister)
 		if !ok {
 			t.Fatal("declara CapTables pero no implementa driver.TableLister")
 		}
-		if _, err := l.Tables(ctx, cfg.Database); err != nil {
+		tables, err := l.Tables(ctx, cfg.Database)
+		if err != nil {
 			t.Fatalf("Tables(%q): %v", cfg.Database, err)
+		}
+		if tables == nil {
+			t.Error("Tables debe devolver una lista vacía, no nil, cuando no hay tablas")
+		}
+		for _, tb := range tables {
+			if tb.Name == "" || (tb.Kind != driver.KindTable && tb.Kind != driver.KindView) {
+				t.Errorf("tabla inválida: %+v", tb)
+			}
+		}
+		if _, err := l.Tables(ctx, missingDatabase); !errors.Is(err, driver.ErrNotFound) {
+			t.Errorf("Tables de una base que no existe debe devolver ErrNotFound, devolvió %v", err)
 		}
 	},
 }

@@ -63,8 +63,9 @@ Con Go: `go install github.com/Abdiel130/sqlark/cmd/sqlark@latest`.
 ## Uso
 
 ```sh
-sqlark                                          # interfaz interactiva (diseño de demostración)
+sqlark                                          # interfaz interactiva: tus conexiones, bases y tablas
 sqlark --no-splash                              # sin la animación de arranque
+sqlark --demo                                   # con conexiones de ejemplo, sin tocar tu configuración
 sqlark drivers                                  # motores disponibles
 sqlark ping mysql://root@127.0.0.1:3306 -p      # prueba conexión (-p pide contraseña)
 sqlark ls mysql://root@127.0.0.1:3306 -p        # lista bases

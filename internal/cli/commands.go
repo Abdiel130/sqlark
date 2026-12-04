@@ -73,7 +73,7 @@ func newPingCmd(g *globalOpts) *cobra.Command {
 				return err
 			}
 			cmd.Printf("ok  %s %s  (%.1f ms)  · adaptador %s\n", s.Flavor, s.Version,
-				float64(elapsed.Microseconds())/1000, t.driver.Info().Label())
+				float64(elapsed.Microseconds())/1000, t.Info().Label())
 			if s.Database != "" {
 				cmd.Printf("    base: %s\n", s.Database)
 			}
@@ -108,8 +108,8 @@ func newLsCmd(g *globalOpts) *cobra.Command {
 			db := ""
 			if len(args) == 2 {
 				db = args[1]
-			} else if t.cfg.Database == "" && t.cfg.Path == "" {
-				dbs, err := driver.ListDatabases(ctx, c, t.cfg.Driver)
+			} else if t.Config.Database == "" && t.Config.Path == "" {
+				dbs, err := driver.ListDatabases(ctx, c, t.Info().Name)
 				if err != nil {
 					return err
 				}
@@ -119,7 +119,7 @@ func newLsCmd(g *globalOpts) *cobra.Command {
 				return nil
 			}
 
-			tables, err := driver.ListTables(ctx, c, t.cfg.Driver, db)
+			tables, err := driver.ListTables(ctx, c, t.Info().Name, db)
 			if err != nil {
 				return err
 			}
@@ -166,7 +166,7 @@ func newConnCmd() *cobra.Command {
 						fmt.Fprintf(w, "%s\t?\t%v\t\n", c.Name, err)
 						continue
 					}
-					fmt.Fprintf(w, "%s\t%s\t%s\t%s\n", c.Name, cfg.Driver, destination(cfg), passwordSource(c))
+					fmt.Fprintf(w, "%s\t%s\t%s\t%s\n", c.Name, cfg.Driver, destination(cfg), orDash(c.PasswordSource()))
 				}
 				return w.Flush()
 			},
@@ -203,17 +203,6 @@ func destination(cfg driver.ConnConfig) string {
 		s += "/" + cfg.Database
 	}
 	return s
-}
-
-func passwordSource(c config.Connection) string {
-	switch {
-	case c.PasswordEnv != "":
-		return "env " + c.PasswordEnv
-	case c.PasswordCmd != "":
-		return "comando"
-	default:
-		return "-"
-	}
 }
 
 func orDash(s string) string {

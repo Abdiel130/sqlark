@@ -9,25 +9,42 @@ package mysql
 import (
 	"context"
 	"database/sql"
+	sqldriver "database/sql/driver"
 	"errors"
 	"net"
 	"strconv"
 	"strings"
-	"sync"
-	"time"
 
 	gomysql "github.com/go-sql-driver/mysql"
 
 	"github.com/Abdiel130/sqlark/internal/driver"
+	"github.com/Abdiel130/sqlark/internal/driver/sqlbase"
 )
 
 // DefaultPort es el puerto estándar de MySQL/MariaDB.
 const DefaultPort = 3306
 
-const defaultTimeout = 5 * time.Second
+// Códigos de error de MySQL/MariaDB que sqlark distingue.
+const (
+	errDBAccessDenied   = 1044 // sin permiso sobre la base
+	errAccessDenied     = 1045 // usuario o contraseña
+	errBadDB            = 1049 // la base no existe
+	errHostNotPrivilege = 1130 // el host no puede conectarse
+	errUnknownSysVar    = 1193 // parámetro desconocido en la URL
+	errWrongValueVar    = 1231 // valor inválido para un parámetro
+	errNotSupportedAuth = 1251 // el cliente no soporta el método de autenticación
+	errAccessDeniedNoPw = 1698 // acceso denegado (p. ej., root por socket)
+	errTooManyConns     = 1040
+	errHostBlocked      = 1129
+	errUserLimit        = 1203
+	errAccountLocked    = 3118
+	errPasswordExpired  = 1820
+	errPasswordExpired2 = 1862
+)
 
-// Código de error de MySQL/MariaDB para "Access denied".
-const errAccessDenied = 1045
+// readOnlySession es la sentencia que pone cada conexión del pool en solo
+// lectura. Funciona igual en MySQL y en MariaDB.
+const readOnlySession = "SET SESSION TRANSACTION READ ONLY"
 
 func init() { driver.Register(New()) }
 
@@ -55,22 +72,21 @@ func (*Driver) Info() driver.Info {
 func (d *Driver) Open(ctx context.Context, cfg driver.ConnConfig) (driver.Conn, error) {
 	mc, err := buildConfig(cfg)
 	if err != nil {
-		return nil, driver.Wrap(driver.ErrUnreachable, err)
+		return nil, err
 	}
 	connector, err := gomysql.NewConnector(mc)
 	if err != nil {
-		return nil, driver.Wrap(driver.ErrUnreachable, err)
+		return nil, driver.Wrap(driver.ErrConfig, err)
 	}
-	db := sql.OpenDB(connector)
-	db.SetMaxOpenConns(4)
-	db.SetMaxIdleConns(2)
-	db.SetConnMaxIdleTime(5 * time.Minute)
-
-	if err := db.PingContext(ctx); err != nil {
-		_ = db.Close()
-		return nil, classify(err)
+	var init []string
+	if cfg.ReadOnly {
+		init = append(init, readOnlySession)
 	}
-	return &Conn{db: db, database: cfg.Database}, nil
+	db, err := sqlbase.Open(ctx, sql.OpenDB(sqlbase.WithInit(connector, init...)), sqlbase.Options{Classify: classify})
+	if err != nil {
+		return nil, err
+	}
+	return &Conn{DB: db, database: cfg.Database}, nil
 }
 
 // buildConfig traduce la configuración genérica a la del driver de Go.
@@ -81,8 +97,8 @@ func buildConfig(cfg driver.ConnConfig) (*gomysql.Config, error) {
 	mc.DBName = cfg.Database
 	mc.ParseTime = true
 	mc.Timeout = cfg.Timeout
-	if mc.Timeout == 0 {
-		mc.Timeout = defaultTimeout
+	if mc.Timeout <= 0 {
+		mc.Timeout = driver.DefaultTimeout
 	}
 
 	host := cfg.Host
@@ -98,6 +114,9 @@ func buildConfig(cfg driver.ConnConfig) (*gomysql.Config, error) {
 		if port == 0 {
 			port = DefaultPort
 		}
+		if port < 1 || port > 65535 {
+			return nil, driver.Errorf(driver.ErrConfig, "puerto fuera de rango: %d", port)
+		}
 		mc.Net = "tcp"
 		mc.Addr = net.JoinHostPort(host, strconv.Itoa(port))
 	}
@@ -105,7 +124,12 @@ func buildConfig(cfg driver.ConnConfig) (*gomysql.Config, error) {
 	for k, v := range cfg.Params {
 		switch k {
 		case "tls":
-			mc.TLSConfig = v // true, false, skip-verify, preferred
+			switch v {
+			case "true", "false", "skip-verify", "preferred":
+				mc.TLSConfig = v
+			default:
+				return nil, driver.Errorf(driver.ErrConfig, "tls=%q no es válido (true, false, skip-verify o preferred)", v)
+			}
 		case "socket":
 			mc.Net, mc.Addr = "unix", v
 		default:
@@ -118,21 +142,33 @@ func buildConfig(cfg driver.ConnConfig) (*gomysql.Config, error) {
 	return mc, nil
 }
 
-// classify convierte errores del driver en categorías de sqlark.
+// classify reconoce los códigos de MySQL/MariaDB.
 func classify(err error) error {
 	var me *gomysql.MySQLError
-	if errors.As(err, &me) && me.Number == errAccessDenied {
-		return driver.Wrap(driver.ErrAuth, err)
+	if errors.As(err, &me) {
+		switch me.Number {
+		case errAccessDenied, errDBAccessDenied, errHostNotPrivilege, errNotSupportedAuth,
+			errAccessDeniedNoPw, errAccountLocked, errPasswordExpired, errPasswordExpired2:
+			return driver.ErrAuth
+		case errBadDB:
+			return driver.ErrNotFound
+		case errUnknownSysVar, errWrongValueVar:
+			return driver.ErrConfig
+		case errTooManyConns, errHostBlocked, errUserLimit:
+			return driver.ErrUnreachable
+		}
+		return nil
 	}
-	return driver.Wrap(driver.ErrUnreachable, err)
+	if errors.Is(err, gomysql.ErrInvalidConn) || errors.Is(err, sqldriver.ErrBadConn) {
+		return driver.ErrUnreachable
+	}
+	return nil
 }
 
 // Conn es una conexión MySQL/MariaDB.
 type Conn struct {
-	db        *sql.DB
-	database  string
-	closeOnce sync.Once
-	closeErr  error
+	*sqlbase.DB
+	database string
 }
 
 var (
@@ -141,14 +177,11 @@ var (
 	_ driver.TableLister    = (*Conn)(nil)
 )
 
-// Ping verifica la conexión.
-func (c *Conn) Ping(ctx context.Context) error { return c.db.PingContext(ctx) }
-
 // Server detecta si el servidor es MySQL o MariaDB y su versión.
 func (c *Conn) Server(ctx context.Context) (driver.ServerInfo, error) {
 	var version string
 	var db sql.NullString
-	if err := c.db.QueryRowContext(ctx, "SELECT VERSION(), DATABASE()").Scan(&version, &db); err != nil {
+	if err := c.Row(ctx, "SELECT VERSION(), DATABASE()", nil, &version, &db); err != nil {
 		return driver.ServerInfo{}, err
 	}
 	return driver.ServerInfo{Flavor: FlavorOf(version), Version: version, Database: db.String}, nil
@@ -165,28 +198,9 @@ func FlavorOf(version string) string {
 // Dialect devuelve el dialecto MySQL.
 func (c *Conn) Dialect() driver.Dialect { return Dialect{} }
 
-// Close cierra la conexión.
-func (c *Conn) Close() error {
-	c.closeOnce.Do(func() { c.closeErr = c.db.Close() })
-	return c.closeErr
-}
-
 // Databases lista las bases visibles para el usuario.
 func (c *Conn) Databases(ctx context.Context) ([]string, error) {
-	rows, err := c.db.QueryContext(ctx, "SHOW DATABASES")
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var out []string
-	for rows.Next() {
-		var name string
-		if err := rows.Scan(&name); err != nil {
-			return nil, err
-		}
-		out = append(out, name)
-	}
-	return out, rows.Err()
+	return c.Strings(ctx, "SHOW DATABASES")
 }
 
 // Tables lista tablas y vistas de database ("" = la base de la conexión).
@@ -195,28 +209,32 @@ func (c *Conn) Tables(ctx context.Context, database string) ([]driver.TableInfo,
 		database = c.database
 	}
 	if database == "" {
-		return nil, errors.New("no hay base de datos seleccionada")
+		return nil, driver.Errorf(driver.ErrConfig, "no hay base de datos seleccionada")
 	}
-	rows, err := c.db.QueryContext(ctx, `SELECT TABLE_NAME, TABLE_TYPE
-		FROM information_schema.TABLES WHERE TABLE_SCHEMA = ? ORDER BY TABLE_NAME`, database)
+	tables, err := c.DB.Tables(ctx, `SELECT TABLE_NAME, TABLE_TYPE
+		FROM information_schema.TABLES WHERE TABLE_SCHEMA = ? ORDER BY TABLE_NAME`, tableKind, database)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	out := []driver.TableInfo{}
-	for rows.Next() {
-		var t driver.TableInfo
-		var kind string
-		if err := rows.Scan(&t.Name, &kind); err != nil {
+	if len(tables) == 0 {
+		// information_schema no distingue «base vacía» de «base inexistente».
+		var n int
+		if err := c.Row(ctx, "SELECT COUNT(*) FROM information_schema.SCHEMATA WHERE SCHEMA_NAME = ?",
+			[]any{database}, &n); err != nil {
 			return nil, err
 		}
-		t.Kind = driver.KindTable
-		if strings.Contains(kind, "VIEW") {
-			t.Kind = driver.KindView
+		if n == 0 {
+			return nil, driver.Errorf(driver.ErrNotFound, "%q", database)
 		}
-		out = append(out, t)
 	}
-	return out, rows.Err()
+	return tables, nil
+}
+
+func tableKind(t string) driver.TableKind {
+	if strings.Contains(t, "VIEW") {
+		return driver.KindView
+	}
+	return driver.KindTable
 }
 
 // Dialect es el dialecto SQL de MySQL/MariaDB.

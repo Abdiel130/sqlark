@@ -17,6 +17,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/Abdiel130/sqlark/internal/config"
 	"github.com/Abdiel130/sqlark/internal/theme"
 	"github.com/Abdiel130/sqlark/internal/tui/home"
 	"github.com/Abdiel130/sqlark/internal/tui/splash"
@@ -29,14 +30,20 @@ const frameRate = time.Second / 60
 type Options struct {
 	Version  string
 	NoSplash bool
-	// Empty arranca sin conexiones, para ver la bienvenida del primer uso.
-	Empty bool
+	// Demo abre con conexiones de demostración en una carpeta temporal y
+	// sin tocar la configuración real.
+	Demo bool
+	// Store es donde se leen y guardan las conexiones (nil: connections.toml).
+	Store config.Store
+	// Timeout para conectar y listar (cero: el de la pantalla principal).
+	Timeout time.Duration
 
 	In  io.Reader
 	Out io.Writer
 }
 
-// Run abre la interfaz y bloquea hasta que el usuario sale.
+// Run abre la interfaz y bloquea hasta que el usuario sale. Al salir cierra
+// todas las conexiones abiertas.
 func Run(ctx context.Context, o Options) error {
 	if o.In == nil {
 		o.In = os.Stdin
@@ -44,7 +51,32 @@ func Run(ctx context.Context, o Options) error {
 	if o.Out == nil {
 		o.Out = os.Stdout
 	}
-	_, err := tea.NewProgram(newModel(o), tea.WithContext(ctx), tea.WithInput(o.In), tea.WithOutput(o.Out)).Run()
+	if o.Demo {
+		root, err := os.MkdirTemp("", "sqlark-demo-")
+		if err != nil {
+			return err
+		}
+		defer os.RemoveAll(root)
+		f, err := home.Demo(root, time.Now())
+		if err != nil {
+			return err
+		}
+		store := config.NewMemoryStore(f)
+		for name, at := range home.DemoUsage(time.Now()) {
+			_ = store.Touch(name, at)
+		}
+		o.Store = store
+	}
+	if o.Store == nil {
+		s, err := config.OpenStore()
+		if err != nil {
+			return err
+		}
+		o.Store = s
+	}
+	m := newModel(o)
+	defer m.home.Close()
+	_, err := tea.NewProgram(m, tea.WithContext(ctx), tea.WithInput(o.In), tea.WithOutput(o.Out)).Run()
 	if errors.Is(err, tea.ErrProgramKilled) && ctx.Err() != nil {
 		return nil
 	}
@@ -68,11 +100,7 @@ type model struct {
 
 func newModel(o Options) *model {
 	th := theme.Default()
-	ws := home.DemoWorkspace()
-	if o.Empty {
-		ws = &home.Workspace{}
-	}
-	m := &model{th: th, home: home.New(th, o.Version, ws)}
+	m := &model{th: th, home: home.New(th, o.Version, home.Options{Store: o.Store, Timeout: o.Timeout})}
 	if !o.NoSplash {
 		m.splash = splash.New(th, o.Version)
 	}
@@ -120,10 +148,15 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.splash.Skip()
 			break
 		}
-		m.home.Update(msg)
+		cmd := m.home.Update(msg)
 		if m.home.Quit() {
 			return m, tea.Quit
 		}
+		return m, tea.Batch(cmd, m.keepTicking())
+	default:
+		// Resultados de las tareas de la pantalla principal (conectar, listar…).
+		cmd := m.home.Update(msg)
+		return m, tea.Batch(cmd, m.keepTicking())
 	}
 	return m, m.keepTicking()
 }

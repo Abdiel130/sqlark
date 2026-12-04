@@ -4,13 +4,16 @@
 package home
 
 import (
+	"errors"
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/Abdiel130/sqlark/internal/driver"
+	"github.com/Abdiel130/sqlark/internal/session"
 	"github.com/Abdiel130/sqlark/internal/theme"
 )
 
@@ -58,7 +61,7 @@ func (m *Model) detail(w int) string {
 		l = append(l, wrap(t.Faint.Render, "Cada subcarpeta con .env se agrega como proyecto con sus conexiones. "+
 			"Las que no tienen .env se omiten: agrégalas como conexión manual. "+
 			"Revisar de nuevo solo agrega lo nuevo; nunca quita ni cambia lo que ya está.", w)...)
-		l = append(l, "", t.Hints("r", "revisar de nuevo", "p", "otra carpeta"))
+		l = append(l, "", t.Hints("r", "revisar de nuevo", "p", "otra carpeta", "d", "quitar"))
 	case KindProject:
 		l = append(l,
 			t.Title.Render(n.Name),
@@ -87,6 +90,23 @@ func (m *Model) detail(w int) string {
 		}
 		l = append(l, "")
 		l = append(l, wrap(t.Faint.Render, "Los grupos los armas tú: sobre cualquier conexión, m la mueve a un grupo.", w)...)
+	case KindDatabase:
+		l = m.dbDetail(n, w)
+	case KindTable:
+		kind := "Tabla"
+		if n.View {
+			kind = "Vista"
+		}
+		where := n.ConnName
+		if n.Database != "" {
+			where += " " + theme.GlyphArrow + " " + n.Database
+		}
+		l = append(l,
+			t.Title.Render(n.Name),
+			t.Muted.Render(kind)+t.Faint.Render("  "+theme.GlyphDot+"  "+where),
+			"",
+		)
+		l = append(l, wrap(t.Faint.Render, "La vista de datos (columnas, filas y edición) llega en la siguiente fase.", w)...)
 	}
 	return strings.Join(l, "\n")
 }
@@ -101,13 +121,19 @@ func (m *Model) connDetail(n *Node, w int) []string {
 		urlLine(m, c),
 		"",
 	}
+	l = append(l, m.statusLines(n.Name, c, w)...)
+	l = append(l, "")
 	if c.File != "" {
 		l = append(l, m.kv("Archivo", t.Text.Render(c.File)))
 	} else {
+		server := c.Host
+		if c.Port != 0 {
+			server += ":" + strconv.Itoa(c.Port)
+		}
 		l = append(l,
-			m.kv("Servidor", t.Text.Render(c.Host+":"+strconv.Itoa(c.Port))),
-			m.kv("Base", t.Text.Render(c.Database)),
-			m.kv("Usuario", t.Text.Render(c.User)),
+			m.kv("Servidor", orMuted(m, server, "sin indicar")),
+			m.kv("Base", orMuted(m, c.Database, "ninguna: se listan todas")),
+			m.kv("Usuario", orMuted(m, c.User, "sin indicar")),
 		)
 		pw := t.Muted.Render("se pedirá al conectar")
 		if c.PasswordFrom != "" {
@@ -138,8 +164,100 @@ func (m *Model) connDetail(n *Node, w int) []string {
 	if c.PasswordFrom != "" || c.EnvFile != "" {
 		l = append(l, "", t.Faint.Render("sqlark nunca guarda contraseñas: solo de dónde leerlas."))
 	}
-	l = append(l, "", t.Hints(theme.GlyphEnter, "conectar", "m", "mover a grupo"))
 	return l
+}
+
+// statusLines describe el estado de la conexión: sin conectar, conectando,
+// conectada (servidor, versión, tiempo) o el error con una sugerencia.
+func (m *Model) statusLines(name string, c *Conn, w int) []string {
+	t := m.th
+	st, ok := m.conns[name]
+	if c.Err != nil && (!ok || st.status != statusConnected) {
+		out := []string{t.Danger.Render(theme.GlyphError + " No se puede leer su configuración")}
+		return append(out, wrap(t.Muted.Render, errText(c.Err), w)...)
+	}
+	if !ok {
+		return []string{t.Faint.Render(theme.GlyphConnOff + " Sin conectar")}
+	}
+	switch st.status {
+	case statusConnecting:
+		return []string{t.Accent.Render(theme.Spin(m.now.Sub(st.since))) + t.Text.Render(" Conectando…")}
+	case statusConnected:
+		s := st.sess
+		out := []string{
+			t.Success.Render(theme.GlyphConn+" Conectada") + t.Faint.Render("  "+theme.GlyphDot+"  ") +
+				t.Text.Render(s.Server.Flavor+" "+s.Server.Version) +
+				t.Faint.Render("  "+theme.GlyphDot+"  "+latency(s.Latency)),
+		}
+		if st.dbs != nil {
+			out = append(out, t.Faint.Render(plural(len(st.dbs), "base", "bases")+" "+theme.GlyphDot+" abierta "+ago(s.OpenedAt, m.now)))
+		}
+		return out
+	case statusFailed:
+		out := []string{t.Danger.Render(theme.GlyphError + " No se pudo conectar")}
+		out = append(out, wrap(t.Muted.Render, errText(st.err), w)...)
+		if h := hintOf(st.err); h != "" {
+			out = append(out, wrap(t.Info.Render, h, w)...)
+		}
+		return out
+	}
+	return []string{t.Faint.Render(theme.GlyphConnOff + " Sin conectar")}
+}
+
+func (m *Model) dbDetail(n *Node, w int) []string {
+	t := m.th
+	l := []string{
+		t.Title.Render(n.Name),
+		t.Muted.Render("Base de datos") + t.Faint.Render("  "+theme.GlyphDot+"  "+n.ConnName),
+		"",
+	}
+	st := m.state(n.ConnName)
+	switch {
+	case st.loading[n.Database]:
+		l = append(l, t.Accent.Render(theme.Spin(m.now.Sub(st.since)))+t.Text.Render(" Leyendo tablas…"))
+	case st.tableErr[n.Database] != nil:
+		l = append(l, t.Danger.Render(theme.GlyphError+" No se pudieron leer las tablas"))
+		l = append(l, wrap(t.Muted.Render, errText(st.tableErr[n.Database]), w)...)
+	case st.tables[n.Database] != nil:
+		tables, views := 0, 0
+		for _, x := range st.tables[n.Database] {
+			if x.Kind == driver.KindView {
+				views++
+			} else {
+				tables++
+			}
+		}
+		l = append(l, m.kv("Tablas", t.Text.Render(strconv.Itoa(tables))), m.kv("Vistas", t.Text.Render(strconv.Itoa(views))))
+	default:
+		l = append(l, t.Faint.Render(theme.GlyphEnter+" para ver sus tablas"))
+	}
+	if st.sess != nil && st.sess.DefaultDatabase() == n.Database {
+		l = append(l, "", t.Faint.Render("Es la base con la que se abre la conexión."))
+	}
+	return l
+}
+
+func orMuted(m *Model, v, empty string) string {
+	if v == "" {
+		return m.th.Muted.Render(empty)
+	}
+	return m.th.Text.Render(v)
+}
+
+func latency(d time.Duration) string {
+	if d < time.Millisecond {
+		return "<1 ms"
+	}
+	return strconv.FormatFloat(float64(d.Microseconds())/1000, 'f', 1, 64) + " ms"
+}
+
+// hintOf sugiere qué revisar según el error.
+func hintOf(err error) string {
+	var se *session.Error
+	if errors.As(err, &se) {
+		return se.Target.Hint(err)
+	}
+	return session.Hint(err)
 }
 
 // urlLine muestra la URL sin contraseña, con el esquema apagado.

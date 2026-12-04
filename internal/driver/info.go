@@ -82,6 +82,10 @@ type Info struct {
 // Label identifica al adaptador con su versión: "mysql 1.0.0".
 func (i Info) Label() string { return i.Name + " " + i.Version }
 
+// FileBased indica si el motor abre archivos (SQLite) en lugar de
+// servidores: declara extensiones de archivo y no tiene puerto.
+func (i Info) FileBased() bool { return len(i.FileExtensions) > 0 && i.DefaultPort == 0 }
+
 // Has indica si el motor declara la capacidad c.
 func (i Info) Has(c Capability) bool { return slices.Contains(i.Capabilities, c) }
 

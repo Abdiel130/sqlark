@@ -51,14 +51,29 @@ func (*Driver) Info() driver.Info {
 }
 
 func (d *Driver) Open(ctx context.Context, cfg driver.ConnConfig) (driver.Conn, error) {
-    // construir la conexión con cfg.Host, cfg.Port, cfg.User, cfg.Password,
-    // cfg.Database, cfg.Params, cfg.Timeout; hacer ping.
-    // Envolver errores: driver.Wrap(driver.ErrAuth, err) / driver.Wrap(driver.ErrUnreachable, err)
+    // Construir el *sql.DB con cfg.Host, cfg.Port, cfg.User, cfg.Password,
+    // cfg.Database, cfg.Params y cfg.Timeout. Si cfg.ReadOnly, preparar cada
+    // conexión del pool con sqlbase.WithInit(connector, "…solo lectura…").
+    db, err := sqlbase.Open(ctx, sqlDB, sqlbase.Options{Classify: classify})
+    if err != nil {
+        return nil, err // ya trae su categoría
+    }
+    return &Conn{DB: db}, nil
+}
+
+// classify traduce los códigos propios del motor; lo común (red, DNS, TLS,
+// tiempo, cancelación) ya lo reconoce driver.ClassifyCommon.
+func classify(err error) error {
+    // p. ej. código de «contraseña incorrecta» → driver.ErrAuth,
+    // «la base no existe» → driver.ErrNotFound, parámetro inválido → driver.ErrConfig.
+    return nil
 }
 ```
 
-La conexión implementa `driver.Conn` y, por cada capacidad declarada, su
-interfaz (`DatabaseLister`, `TableLister`, …). Deja comprobaciones en tiempo de
+La conexión incrusta `*sqlbase.DB` (que ya da `Ping`, `Close` una sola vez,
+`ErrClosed` tras cerrar y lecturas como `Strings` y `Tables`) e implementa el
+resto de `driver.Conn` y, por cada capacidad declarada, su interfaz
+(`DatabaseLister`, `TableLister`, …). Deja comprobaciones en tiempo de
 compilación:
 
 ```go
@@ -70,7 +85,11 @@ var (
 
 Reglas:
 
-- `Close` puede llamarse más de una vez sin error (usa `sync.Once`).
+- `Close` puede llamarse más de una vez sin error, y después todo responde
+  `ErrClosed` (lo da `sqlbase.DB`).
+- `Tables` de una base que no existe responde `ErrNotFound`; una lista vacía
+  es `[]`, no `nil`.
+- Con el contexto cancelado se responde `ErrCanceled`.
 - `QuoteIdent` debe escapar las comillas internas.
 - Nada de SQL del motor fuera de su paquete.
 - Mantén el binario sin CGO: elige drivers de Go puro.

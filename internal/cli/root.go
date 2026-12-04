@@ -21,6 +21,7 @@ import (
 	"github.com/Abdiel130/sqlark/internal/driver"
 	_ "github.com/Abdiel130/sqlark/internal/drivers/all" // registra los motores
 	"github.com/Abdiel130/sqlark/internal/dsn"
+	"github.com/Abdiel130/sqlark/internal/session"
 	"github.com/Abdiel130/sqlark/internal/theme"
 	"github.com/Abdiel130/sqlark/internal/tui"
 )
@@ -29,7 +30,7 @@ type globalOpts struct {
 	timeout  time.Duration
 	debug    bool
 	noSplash bool
-	empty    bool
+	demo     bool
 }
 
 // Execute corre la CLI y devuelve el código de salida.
@@ -52,9 +53,9 @@ func NewRoot(stdin io.Reader, stdout, stderr io.Writer) *cobra.Command {
 		Long: `sqlark es un cliente de bases de datos para la terminal: rápido de abrir,
 con edición directa de celdas y guardado transaccional.
 
-Sin argumentos abre la interfaz interactiva (en esta fase, diseño de
-demostración del árbol de conexiones). Los subcomandos conectan e
-inspeccionan desde la línea de comandos.`,
+Sin argumentos abre la interfaz interactiva: tus conexiones guardadas, sus
+bases y sus tablas. Los subcomandos conectan e inspeccionan desde la línea
+de comandos.`,
 		Version:       buildinfo.Version,
 		SilenceUsage:  true,
 		SilenceErrors: true,
@@ -64,7 +65,8 @@ inspeccionan desde la línea de comandos.`,
 				return tui.Run(cmd.Context(), tui.Options{
 					Version:  buildinfo.Version,
 					NoSplash: g.noSplash || os.Getenv("SQLARK_NO_SPLASH") != "",
-					Empty:    g.empty,
+					Demo:     g.demo,
+					Timeout:  g.timeout,
 					In:       stdin,
 					Out:      stdout,
 				})
@@ -81,7 +83,7 @@ inspeccionan desde la línea de comandos.`,
 			}
 			slog.SetDefault(slog.New(slog.NewTextHandler(stderr, &slog.HandlerOptions{Level: level})))
 			slog.Debug("sqlark", "version", buildinfo.Version, "cli", EngineVersion(), "driver", driver.EngineVersion(),
-				"config", config.EngineVersion(), "dsn", dsn.EngineVersion(),
+				"config", config.EngineVersion(), "dsn", dsn.EngineVersion(), "session", session.EngineVersion(),
 				"theme", theme.EngineVersion(), "tui", tui.EngineVersion())
 		},
 	}
@@ -92,8 +94,7 @@ inspeccionan desde la línea de comandos.`,
 	root.PersistentFlags().DurationVar(&g.timeout, "timeout", 10*time.Second, "tiempo máximo para conectar y consultar")
 	root.PersistentFlags().BoolVar(&g.debug, "debug", false, "mostrar mensajes de diagnóstico")
 	root.Flags().BoolVar(&g.noSplash, "no-splash", false, "abrir sin la animación de arranque (también SQLARK_NO_SPLASH=1)")
-	root.Flags().BoolVar(&g.empty, "empty", false, "abrir sin conexiones de demostración (pantalla de bienvenida)")
-	_ = root.Flags().MarkHidden("empty")
+	root.Flags().BoolVar(&g.demo, "demo", false, "abrir con conexiones de demostración, sin tocar tu configuración")
 
 	root.AddCommand(
 		newVersionCmd(),

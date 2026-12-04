@@ -66,7 +66,10 @@ colores de motor sobre el fondo y la fila seleccionada en las dos variantes.
 | Glifo | Significado |
 |---|---|
 | `▸` `▾` | nodo cerrado / abierto |
-| `●` | conexión (en el color de su motor) |
+| `○` `●` | conexión sin conectar / conectada (en el color de su motor) |
+| `◐◓◑◒` | conectando o leyendo (el sol gira) |
+| `×` | error |
+| `≡` `≈` | tabla / vista |
 | `▌` | cursor (fila seleccionada) |
 | `│` | guía de profundidad del árbol |
 | `■` `□` | marcado / sin marcar |
@@ -82,7 +85,8 @@ colores de motor sobre el fondo y la fila seleccionada en las dos variantes.
 | Salida del arranque | Las letras se hunden en el horizonte y la línea sube hasta el encabezado, descubriendo la pantalla principal debajo. El horizonte del arranque *es* el del encabezado. | 0.65 s |
 | Algo nuevo | Lo recién agregado brilla en ámbar y se apaga poco a poco. | 1.4 s |
 | Revisar carpeta | El brillo del horizonte barre la barra mientras aparecen las subcarpetas una por una. | 0.14 s por subcarpeta |
-| Avisos | Aparecen y se van con un fundido desde el fondo. | 2.6 s |
+| Avisos | Aparecen y se van con un fundido desde el fondo. Los de error duran más. | 2.6 s (errores 6 s) |
+| Conectando | El sol gira en el lugar de la conexión mientras conecta o lee. | 0.12 s por cuadro |
 
 - Cualquier tecla adelanta la salida del arranque; `--no-splash` o
   `SQLARK_NO_SPLASH=1` lo omiten. En terminales muy pequeñas no se muestra.
@@ -137,15 +141,19 @@ colores de motor sobre el fondo y la fila seleccionada en las dos variantes.
 | `↑↓` / `jk` | moverse (salta títulos y espacios) |
 | `→` / `l` | abrir, o entrar al primer hijo |
 | `←` / `h` | cerrar, o ir al padre |
-| `Enter` | conectar (conexión) o abrir/cerrar |
+| `Enter` | conectar (conexión) o abrir/cerrar; en una base, ver sus tablas |
 | `/` | buscar (letras en orden); `Esc` limpia |
 | `a` | menú agregar |
 | `p` / `n` / `g` | carpeta de proyectos / conexión manual / grupo |
+| `e` | editar la conexión (en las de `.env`: nombre, modo y grupo) |
 | `m` | mover la conexión a un grupo |
-| `r` | revisar de nuevo la carpeta (solo agrega) |
+| `r` | revisar de nuevo la carpeta (solo agrega) o recargar bases y tablas |
+| `x` | desconectar |
+| `d` | quitar de sqlark (pide confirmación; nunca borra bases ni archivos) |
 | `?` | ayuda |
 | `q` / `Ctrl+C` | salir |
 
-> Fase actual: la pantalla principal es diseño de demostración. El árbol, la
-> revisión de carpetas y los formularios trabajan con datos en memoria; no se
-> lee el disco ni se guarda nada.
+El árbol sale de `connections.toml` y cada cambio (agregar, mover, quitar) se
+guarda al momento. Al conectar, la conexión se despliega con sus bases y la
+base con la que se abre muestra sus tablas. `sqlark --demo` abre con
+conexiones de ejemplo en una carpeta temporal, sin tocar la configuración.

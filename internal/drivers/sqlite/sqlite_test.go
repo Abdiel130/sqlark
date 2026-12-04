@@ -117,3 +117,35 @@ func TestDialect(t *testing.T) {
 		t.Errorf("QuoteIdent = %s", got)
 	}
 }
+
+func TestArchivosQueNoSonBase(t *testing.T) {
+	dir := t.TempDir()
+	texto := filepath.Join(dir, "notas.db")
+	if err := os.WriteFile(texto, []byte("esto no es una base de datos, solo texto suficiente para el encabezado"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		path string
+		want error
+	}{
+		{texto, driver.ErrConfig},
+		{dir, driver.ErrConfig},
+	} {
+		_, err := driver.Open(context.Background(), sqlite.New(), driver.ConnConfig{Path: c.path})
+		if !errors.Is(err, c.want) {
+			t.Errorf("%s: esperaba %v, fue %v", c.path, c.want, err)
+		}
+	}
+}
+
+func TestSoloLecturaNoEscribe(t *testing.T) {
+	ctx := context.Background()
+	c, err := sqlite.New().Open(ctx, driver.ConnConfig{Path: fixture(t), ReadOnly: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	if _, err := c.(*sqlite.Conn).SQL().ExecContext(ctx, "INSERT INTO clientes (nombre) VALUES ('x')"); err == nil {
+		t.Fatal("en solo lectura no se debe poder escribir")
+	}
+}
