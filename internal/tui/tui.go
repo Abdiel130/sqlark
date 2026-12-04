@@ -10,6 +10,7 @@ package tui
 
 import (
 	"context"
+	"errors"
 	"io"
 	"os"
 	"time"
@@ -44,7 +45,7 @@ func Run(ctx context.Context, o Options) error {
 		o.Out = os.Stdout
 	}
 	_, err := tea.NewProgram(newModel(o), tea.WithContext(ctx), tea.WithInput(o.In), tea.WithOutput(o.Out)).Run()
-	if err == tea.ErrProgramKilled && ctx.Err() != nil {
+	if errors.Is(err, tea.ErrProgramKilled) && ctx.Err() != nil {
 		return nil
 	}
 	return err

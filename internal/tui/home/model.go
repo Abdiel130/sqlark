@@ -272,12 +272,12 @@ func (m *Model) updateTree(k tea.KeyPressMsg) {
 	case "p":
 		m.modal = newScanModal()
 	case "n":
-		m.modal = newConnForm(m)
+		m.modal = newConnForm()
 	case "g":
 		m.modal = newGroupForm()
 	case "m":
 		if n != nil && n.Kind == KindConn {
-			m.modal = newMovePicker(m, n)
+			m.modal = newMovePicker(n)
 		}
 	case "r":
 		if n != nil && n.Kind == KindFolder {

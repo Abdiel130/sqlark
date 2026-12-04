@@ -35,7 +35,7 @@ func Progress(now, start, d time.Duration) float64 {
 }
 
 // OutCubic frena al final.
-func OutCubic(t float64) float64 { t = Clamp(t); return 1 - math.Pow(1-t, 3) }
+func OutCubic(t float64) float64 { u := 1 - Clamp(t); return 1 - u*u*u }
 
 // InCubic arranca lento y acelera.
 func InCubic(t float64) float64 { t = Clamp(t); return t * t * t }
@@ -46,7 +46,8 @@ func InOutCubic(t float64) float64 {
 	if t < 0.5 {
 		return 4 * t * t * t
 	}
-	return 1 - math.Pow(-2*t+2, 3)/2
+	u := -2*t + 2
+	return 1 - u*u*u/2
 }
 
 // OutBack se pasa un poco de largo y regresa, como un resorte corto.
@@ -54,7 +55,8 @@ func OutBack(t float64) float64 {
 	t = Clamp(t)
 	const c1 = 1.70158
 	const c3 = c1 + 1
-	return 1 + c3*math.Pow(t-1, 3) + c1*math.Pow(t-1, 2)
+	u := t - 1
+	return 1 + c3*u*u*u + c1*u*u
 }
 
 // Lerp interpola entre a y b.

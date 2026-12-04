@@ -53,7 +53,7 @@ func (m *Model) overlay(bg []string) []string {
 // --- Campo de texto ----------------------------------------------------------
 
 type field struct {
-	label, value, placeholder string
+	value, placeholder string
 }
 
 // edit aplica una tecla al campo; devuelve true si la usó.
@@ -127,7 +127,7 @@ func (a *addMenu) update(m *Model, k tea.KeyPressMsg) bool {
 	case "p":
 		m.modal = newScanModal()
 	case "n":
-		m.modal = newConnForm(m)
+		m.modal = newConnForm()
 	case "g":
 		m.modal = newGroupForm()
 	}
@@ -358,7 +358,7 @@ const (
 	fCount
 )
 
-func newConnForm(m *Model) *connForm {
+func newConnForm() *connForm {
 	return &connForm{
 		name:     field{placeholder: "por ejemplo: ventas-local"},
 		target:   field{placeholder: "mysql://usuario@host:3306/base"},
@@ -371,7 +371,7 @@ func (f *connForm) sqlite() bool { return formDrivers[f.driver] == "sqlite" }
 func (f *connForm) next(d int) {
 	for {
 		f.focus = (f.focus + d + fCount) % fCount
-		if !(f.sqlite() && f.focus == fPassword) {
+		if !f.sqlite() || f.focus != fPassword {
 			return
 		}
 	}
@@ -592,7 +592,7 @@ type movePicker struct {
 	cur  int // 0..len(grupos)-1 grupos, luego «sin grupo» y «nuevo grupo»
 }
 
-func newMovePicker(m *Model, conn *Node) *movePicker {
+func newMovePicker(conn *Node) *movePicker {
 	return &movePicker{conn: conn}
 }
 

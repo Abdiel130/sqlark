@@ -17,18 +17,9 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
-      - name: Formato
-        run: test -z "$(gofmt -l .)" || (gofmt -l . && exit 1)
-      - name: go vet
-        run: go vet ./...
-      - name: Pruebas
-        run: go test -race ./...
-      - name: golangci-lint
-        uses: golangci/golangci-lint-action@v8
-        with:
-          version: latest
-      - name: Scripts de shell
-        run: sh -n install.sh && bash -n up-version.sh
+      # Mismo script que `make check` y `./run.sh`: lo que pasa local pasa aquí.
+      - name: Validaciones
+        run: ./scripts/check.sh
 
   build:
     name: Compilar ${{ matrix.goos }}/${{ matrix.goarch }}

@@ -107,7 +107,7 @@ type scanEntry struct {
 }
 
 // demoScan simula la revisión de una carpeta nueva.
-func demoScan(folder string) []scanEntry {
+func demoScan(_ string) []scanEntry {
 	return []scanEntry{
 		{name: "tienda-online", conns: []*Node{
 			envConn("tienda", "mysql", "127.0.0.1", 3306, "tienda", "tienda", "", "", "DB_HOST", "DB_DATABASE", "DB_USERNAME", "DB_PASSWORD"),
