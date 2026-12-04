@@ -21,11 +21,15 @@ import (
 	"github.com/Abdiel130/sqlark/internal/driver"
 	_ "github.com/Abdiel130/sqlark/internal/drivers/all" // registra los motores
 	"github.com/Abdiel130/sqlark/internal/dsn"
+	"github.com/Abdiel130/sqlark/internal/theme"
+	"github.com/Abdiel130/sqlark/internal/tui"
 )
 
 type globalOpts struct {
-	timeout time.Duration
-	debug   bool
+	timeout  time.Duration
+	debug    bool
+	noSplash bool
+	empty    bool
 }
 
 // Execute corre la CLI y devuelve el código de salida.
@@ -48,13 +52,23 @@ func NewRoot(stdin io.Reader, stdout, stderr io.Writer) *cobra.Command {
 		Long: `sqlark es un cliente de bases de datos para la terminal: rápido de abrir,
 con edición directa de celdas y guardado transaccional.
 
-Fase actual: conexión e introspección básica. La interfaz interactiva
-(TUI) llega en la fase 1; mientras tanto usa los subcomandos.`,
+Sin argumentos abre la interfaz interactiva (en esta fase, diseño de
+demostración del árbol de conexiones). Los subcomandos conectan e
+inspeccionan desde la línea de comandos.`,
 		Version:       buildinfo.Version,
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		Args:          cobra.ArbitraryArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if len(args) == 0 && isTerminal(stdin) && isTerminalW(stdout) {
+				return tui.Run(cmd.Context(), tui.Options{
+					Version:  buildinfo.Version,
+					NoSplash: g.noSplash || os.Getenv("SQLARK_NO_SPLASH") != "",
+					Empty:    g.empty,
+					In:       stdin,
+					Out:      stdout,
+				})
+			}
 			if len(args) > 0 {
 				cmd.PrintErrln("La interfaz interactiva aún no está disponible; prueba: sqlark ping", args[0])
 			}
@@ -67,7 +81,8 @@ Fase actual: conexión e introspección básica. La interfaz interactiva
 			}
 			slog.SetDefault(slog.New(slog.NewTextHandler(stderr, &slog.HandlerOptions{Level: level})))
 			slog.Debug("sqlark", "version", buildinfo.Version, "cli", EngineVersion(), "driver", driver.EngineVersion(),
-				"config", config.EngineVersion(), "dsn", dsn.EngineVersion())
+				"config", config.EngineVersion(), "dsn", dsn.EngineVersion(),
+				"theme", theme.EngineVersion(), "tui", tui.EngineVersion())
 		},
 	}
 	root.SetIn(stdin)
@@ -76,6 +91,9 @@ Fase actual: conexión e introspección básica. La interfaz interactiva
 	root.SetVersionTemplate(buildinfo.String() + "\n")
 	root.PersistentFlags().DurationVar(&g.timeout, "timeout", 10*time.Second, "tiempo máximo para conectar y consultar")
 	root.PersistentFlags().BoolVar(&g.debug, "debug", false, "mostrar mensajes de diagnóstico")
+	root.Flags().BoolVar(&g.noSplash, "no-splash", false, "abrir sin la animación de arranque (también SQLARK_NO_SPLASH=1)")
+	root.Flags().BoolVar(&g.empty, "empty", false, "abrir sin conexiones de demostración (pantalla de bienvenida)")
+	_ = root.Flags().MarkHidden("empty")
 
 	root.AddCommand(
 		newVersionCmd(),
@@ -111,6 +129,12 @@ func newVersionCmd() *cobra.Command {
 
 func printErr(w io.Writer, err error) {
 	_, _ = io.WriteString(w, "sqlark: "+err.Error()+"\n")
+}
+
+// isTerminalW indica si w es una terminal interactiva.
+func isTerminalW(w io.Writer) bool {
+	f, ok := w.(*os.File)
+	return ok && term.IsTerminal(int(f.Fd()))
 }
 
 // isTerminal indica si r es una terminal interactiva.

@@ -31,6 +31,8 @@ binario (`engine_version.go`, `EngineVersion()`). `sqlark version` muestra todos
 | `cli` | `internal/cli` | Motor de comandos (`ping`, `ls`, `drivers`, `conn`, `version`). |
 | `config` | `internal/config` | Conexiones guardadas (`connections.toml`) y origen de contraseñas. MAYOR = formato del archivo. |
 | `dsn` | `internal/dsn` | Interpretación de URLs y rutas de archivo. |
+| `theme` | `internal/theme` | Identidad visual: paleta, estilos, glifos y color de cada motor. MAYOR = cambio de papeles de la paleta que obliga a tocar la interfaz. |
+| `tui` | `internal/tui` | Interfaz interactiva (incluye `fx`, `splash` y `home`). |
 | `drivers/mysql` | `internal/drivers/mysql` | Adaptador MySQL / MariaDB. |
 | `drivers/sqlite` | `internal/drivers/sqlite` | Adaptador SQLite. |
 | `drivers/postgres` | `internal/drivers/postgres` | Adaptador PostgreSQL (planeado, `0.0.0`). |
@@ -69,15 +71,23 @@ si la primera línea de `CHANGELOG.md` no es `# version=x.y.z`.
 # Changelog
 …
 ## [Unreleased]
+
+Párrafo que cuenta, en palabras de quien usa sqlark, qué cambia con esta
+versión y qué significa en la práctica.
+
 ### Added
-- **Listado de columnas**: `sqlark ls` muestra las columnas de una tabla (driver 1.1.0, adaptador mysql 1.1.0)
+- **Listado de columnas**: al explorar una tabla ves sus columnas con su tipo
+  y si aceptan vacíos (driver 1.1.0, adaptador mysql 1.1.0).
 ```
 
 - Las entradas van solo en `## [Unreleased]`, en la categoría que toque:
   `Added`, `Changed`, `Deprecated`, `Removed`, `Fixed`, `Security`. Se agregan;
   nunca se borra ni se reescribe lo que ya está.
-- Formato: `- **Título corto**: qué cambió para quien usa sqlark`, en pasado,
-  sin archivos ni funciones.
+- Cada versión abre con un párrafo que resume qué cambia para quien usa sqlark.
+- Formato: `- **Título corto**: qué cambió para quien usa sqlark`, en frases
+  completas que terminan en punto, cortadas a unas 76 columnas.
+- **Sin nombres de archivos, comandos, opciones ni funciones**: se describe lo
+  que la persona puede hacer, no cómo se escribe.
 - Si la entrada sube la versión de un motor, termina con el motor y su versión
   nueva entre paréntesis.
 - Solo cambios grandes: los ajustes a algo que ya tiene entrada en

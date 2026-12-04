@@ -5,7 +5,7 @@ hablan con interfaces**, nunca con un motor concreto.
 
 ```
 ┌──────────────────────── cmd/sqlark ─────────────────────────┐
-│ internal/cli (hoy)          internal/tui (fase 1)            │
+│ internal/cli                internal/tui (+ internal/theme)  │
 └──────────────┬───────────────────────────────────────────────┘
                │ usa interfaces
 ┌──────────────▼──────────────┐  ┌───────────────────────────┐
@@ -25,7 +25,12 @@ hablan con interfaces**, nunca con un motor concreto.
 | Paquete | Responsabilidad |
 |---|---|
 | `cmd/sqlark` | Punto de entrada; maneja señales (`Ctrl+C` cancela). |
-| `internal/cli` | Subcomandos (`ping`, `ls`, `drivers`, `conn`, `version`). |
+| `internal/cli` | Subcomandos (`ping`, `ls`, `drivers`, `conn`, `version`); sin argumentos abre la TUI. |
+| `internal/theme` | Identidad visual: paleta «Alba» (oscura y clara), estilos semánticos, glifos y color de cada motor. Ver [identidad.md](identidad.md). |
+| `internal/tui` | Interfaz interactiva: orquesta el arranque y la pantalla principal, el reloj de animaciones y el tema según el fondo. |
+| `internal/tui/fx` | Piezas comunes de movimiento y composición: lienzo de celdas, curvas de suavizado, horizonte de marca, superposición de ventanas. |
+| `internal/tui/splash` | Pantalla de arranque animada («amanecer»). |
+| `internal/tui/home` | Pantalla principal: árbol de conexiones, detalle y ventanas para agregar (por ahora con datos de demostración). |
 | `internal/config` | Rutas XDG, `connections.toml`, origen de contraseñas. |
 | `internal/dsn` | Convierte URL o ruta de archivo en `driver.ConnConfig`. Solo consulta el registro. |
 | `internal/driver` | El contrato: interfaces, `Info`, `Status`, capacidades, errores, registro. |
