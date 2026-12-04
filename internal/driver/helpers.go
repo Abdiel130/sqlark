@@ -3,7 +3,11 @@
 
 package driver
 
-import "context"
+import (
+	"context"
+	"fmt"
+	"time"
+)
 
 // Planned crea un motor en estado StatusPlanned: aparece en la lista de
 // motores y reconoce sus esquemas, pero Open devuelve ErrNotImplemented.
@@ -40,4 +44,51 @@ func ListTables(ctx context.Context, c Conn, driverName, database string) ([]Tab
 		return l.Tables(ctx, database)
 	}
 	return nil, Unsupported(driverName, CapTables)
+}
+
+// DefaultTimeout es el tiempo para conectar cuando ni la configuración ni el
+// contexto indican otro.
+const DefaultTimeout = 10 * time.Second
+
+// AdapterError agrega a un error la versión del adaptador que lo produjo,
+// para saber exactamente qué versión falló: «… [adaptador mysql 1.1.0]».
+type AdapterError struct {
+	Adapter string // Info.Label()
+	Err     error
+}
+
+func (e *AdapterError) Error() string { return fmt.Sprintf("%v [adaptador %s]", e.Err, e.Adapter) }
+
+// Unwrap conserva la categoría y la causa para errors.Is.
+func (e *AdapterError) Unwrap() error { return e.Err }
+
+// Open abre una conexión con d de forma uniforme para cualquier motor: pone
+// el tiempo de espera por defecto, limita la espera al contexto, se asegura
+// de que el error tenga categoría (ErrUnreachable si el motor no la dio) y
+// le agrega la versión del adaptador.
+func Open(ctx context.Context, d Driver, cfg ConnConfig) (Conn, error) {
+	info := d.Info()
+	cfg = cfg.Clone()
+	if cfg.Driver == "" {
+		cfg.Driver = info.Name
+	}
+	if cfg.Timeout <= 0 {
+		cfg.Timeout = DefaultTimeout
+	}
+	if _, ok := ctx.Deadline(); !ok {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, cfg.Timeout)
+		defer cancel()
+	}
+	c, err := d.Open(ctx, cfg)
+	if err != nil {
+		if c != nil {
+			_ = c.Close()
+		}
+		if KindOf(err) == nil {
+			err = Classify(err, nil, ErrUnreachable)
+		}
+		return nil, &AdapterError{Adapter: info.Label(), Err: err}
+	}
+	return c, nil
 }

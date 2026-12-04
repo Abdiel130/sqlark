@@ -3,14 +3,20 @@
 
 // Package home es la pantalla principal: el árbol de conexiones (carpetas de
 // proyectos, grupos y conexiones sueltas), el detalle de lo seleccionado y las
-// ventanas para agregar. En esta fase trabaja con datos de demostración.
+// ventanas para agregar. Lee y guarda en connections.toml (a través de
+// config.Store) y conecta con el motor de sesiones: al abrir una conexión
+// muestra sus bases y, dentro de cada base, sus tablas.
 package home
 
 import (
+	"errors"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/Abdiel130/sqlark/internal/config"
+	"github.com/Abdiel130/sqlark/internal/driver"
+	"github.com/Abdiel130/sqlark/internal/session"
 	"github.com/Abdiel130/sqlark/internal/theme"
 	"github.com/Abdiel130/sqlark/internal/tui/fx"
 )
@@ -19,8 +25,12 @@ import (
 const (
 	glowDur  = 1400 * time.Millisecond // brillo de lo recién agregado
 	toastDur = 2600 * time.Millisecond
+	errDur   = 6 * time.Second // los avisos de error duran más: hay que leerlos
 	fadeDur  = 180 * time.Millisecond
 )
+
+// DefaultTimeout es lo que se espera al conectar o listar si no se indica otro.
+const DefaultTimeout = 10 * time.Second
 
 type toastKind int
 
@@ -28,6 +38,7 @@ const (
 	toastInfo toastKind = iota
 	toastOK
 	toastWarn
+	toastErr
 )
 
 type toast struct {
@@ -36,12 +47,36 @@ type toast struct {
 	at   time.Time
 }
 
+func (t toast) dur() time.Duration {
+	if t.kind == toastErr || t.kind == toastWarn {
+		return errDur
+	}
+	return toastDur
+}
+
+// Options configura la pantalla principal.
+type Options struct {
+	// Store es donde se leen y guardan las conexiones (en disco o en memoria).
+	Store config.Store
+	// Sessions abre y guarda las conexiones vivas. nil crea uno propio.
+	Sessions *session.Manager
+	// Timeout para conectar y listar; cero usa DefaultTimeout.
+	Timeout time.Duration
+}
+
 // Model es el estado de la pantalla principal.
 type Model struct {
 	th      theme.Theme
 	version string
 	w, h    int
 	now     time.Time
+
+	store   config.Store
+	mgr     *session.Manager
+	timeout time.Duration
+	file    *config.File
+	used    map[string]time.Time
+	loadErr error // connections.toml no se pudo leer: no se guarda nada
 
 	ws   *Workspace
 	rows []row
@@ -55,15 +90,104 @@ type Model struct {
 	toast toast
 	quit  bool
 
-	rescanned map[*Node]bool
+	open  map[string]bool      // abierto/cerrado por ID, entre reconstrucciones
+	added map[string]time.Time // brillo de lo recién agregado, por ID
+	conns map[string]*connState
 }
 
-// New crea la pantalla principal sobre un espacio de trabajo.
-func New(th theme.Theme, version string, ws *Workspace) *Model {
-	m := &Model{th: th, version: version, ws: ws, now: time.Now(), rescanned: map[*Node]bool{}}
-	ws.link()
-	m.refresh(nil)
+// New crea la pantalla principal y lee las conexiones.
+func New(th theme.Theme, version string, o Options) *Model {
+	if o.Store == nil {
+		o.Store = config.NewMemoryStore(nil)
+	}
+	if o.Sessions == nil {
+		o.Sessions = session.NewManager(session.Options{})
+	}
+	if o.Timeout <= 0 {
+		o.Timeout = DefaultTimeout
+	}
+	m := &Model{
+		th: th, version: version, now: time.Now(),
+		store: o.Store, mgr: o.Sessions, timeout: o.Timeout,
+		open: map[string]bool{}, added: map[string]time.Time{}, conns: map[string]*connState{},
+	}
+	m.reload()
 	return m
+}
+
+// reload vuelve a leer connections.toml y el historial de uso.
+func (m *Model) reload() {
+	f, err := m.store.Load()
+	if err != nil {
+		m.loadErr = err
+		f = &config.File{}
+	} else {
+		m.loadErr = nil
+	}
+	m.file = f
+	if used, err := m.store.LastUsed(); err == nil {
+		m.used = used
+	} else {
+		m.used = map[string]time.Time{}
+	}
+	m.rebuild("")
+}
+
+// save aplica un cambio a connections.toml y redibuja el árbol con el
+// resultado. Si falla, avisa y no cambia nada.
+func (m *Model) save(fn func(*config.File) error) bool {
+	if m.loadErr != nil {
+		m.notify("No se guarda nada mientras connections.toml tenga un error", toastErr)
+		return false
+	}
+	f, err := m.store.Update(fn)
+	if err != nil {
+		m.notify(errText(err), toastErr)
+		return false
+	}
+	m.file = f
+	return true
+}
+
+// rebuild reconstruye el árbol y deja el cursor en keepID (o lo más cerca).
+func (m *Model) rebuild(keepID string) {
+	if keepID == "" {
+		if n := m.Selected(); n != nil {
+			keepID = n.ID
+		}
+	}
+	m.ws = buildWorkspace(m.file, m.used, m.now)
+	m.decorate()
+	m.refresh(keepID)
+}
+
+// decorate aplica al árbol recién armado lo que vive fuera del archivo:
+// qué está abierto, qué brilla y lo que se sabe de cada conexión abierta.
+func (m *Model) decorate() {
+	m.ws.walk(func(n *Node) {
+		if n.Kind == KindConn {
+			m.attachLive(n)
+		}
+	})
+	m.ws.walk(func(n *Node) {
+		n.Open = m.isOpen(n)
+		n.Added = m.added[n.ID]
+	})
+	m.ws.link()
+}
+
+// isOpen dice si un nodo está abierto. Por defecto las carpetas y los grupos
+// empiezan abiertos; lo demás, cerrado.
+func (m *Model) isOpen(n *Node) bool {
+	if o, ok := m.open[n.ID]; ok {
+		return o
+	}
+	return n.Kind == KindFolder || n.Kind == KindGroup
+}
+
+func (m *Model) setOpen(n *Node, open bool) {
+	m.open[n.ID] = open
+	n.Open = open
 }
 
 // SetTheme cambia la paleta.
@@ -78,13 +202,28 @@ func (m *Model) Tick(now time.Time) { m.now = now }
 // Quit indica que el usuario pidió salir.
 func (m *Model) Quit() bool { return m.quit }
 
+// Close cierra todas las conexiones abiertas.
+func (m *Model) Close() error {
+	for _, st := range m.conns {
+		if st.cancel != nil {
+			st.cancel()
+		}
+	}
+	return m.mgr.CloseAll()
+}
+
 // Animating indica si hay algo moviéndose y hacen falta más cuadros.
 func (m *Model) Animating() bool {
-	if m.toast.text != "" && m.now.Sub(m.toast.at) < toastDur {
+	if m.toast.text != "" && m.now.Sub(m.toast.at) < m.toast.dur() {
 		return true
 	}
 	if m.modal != nil && m.modal.animating(m) {
 		return true
+	}
+	for _, st := range m.conns {
+		if st.busy() {
+			return true
+		}
 	}
 	for _, r := range m.rows {
 		if r.kind == rowNode && !r.node.Added.IsZero() && m.now.Sub(r.node.Added) < glowDur {
@@ -102,12 +241,12 @@ func (m *Model) Selected() *Node {
 	return nil
 }
 
-// refresh recalcula las filas y deja el cursor en keep (o lo más cerca posible).
-func (m *Model) refresh(keep *Node) {
+// refresh recalcula las filas y deja el cursor en keepID (o lo más cerca posible).
+func (m *Model) refresh(keepID string) {
 	m.rows = m.ws.flatten(m.query)
-	if keep != nil {
+	if keepID != "" {
 		for i, r := range m.rows {
-			if r.node == keep {
+			if r.node != nil && r.node.ID == keepID {
 				m.cur = i
 				m.scroll()
 				return
@@ -127,8 +266,19 @@ func (m *Model) refresh(keep *Node) {
 	m.cur = min(max(m.cur, 0), max(len(m.rows)-1, 0))
 	if len(m.rows) > 0 && !m.rows[m.cur].selectable() {
 		m.step(1)
+		if !m.rows[m.cur].selectable() {
+			m.step(-1)
+		}
 	}
 	m.scroll()
+}
+
+func (m *Model) refreshKeep() {
+	id := ""
+	if n := m.Selected(); n != nil {
+		id = n.ID
+	}
+	m.refresh(id)
 }
 
 // step mueve el cursor saltando secciones y espacios.
@@ -163,13 +313,10 @@ func (m *Model) notify(text string, kind toastKind) {
 	m.toast = toast{text: text, kind: kind, at: m.now}
 }
 
-// glow marca nodos recién agregados para que brillen al aparecer.
-func (m *Model) glow(nodes ...*Node) {
-	for _, n := range nodes {
-		n.Added = m.now
-		for _, c := range n.Children {
-			c.Added = m.now
-		}
+// glow marca nodos recién agregados (por ID) para que brillen al aparecer.
+func (m *Model) glow(ids ...string) {
+	for _, id := range ids {
+		m.added[id] = m.now
 	}
 }
 
@@ -181,31 +328,47 @@ func (m *Model) glowLevel(n *Node) float64 {
 	return 1 - fx.OutCubic(fx.Progress(m.now.Sub(n.Added), 0, glowDur))
 }
 
-// Update procesa una tecla.
-func (m *Model) Update(msg tea.Msg) {
-	k, ok := msg.(tea.KeyPressMsg)
-	if !ok {
-		return
-	}
+// Update procesa una tecla o el resultado de una tarea (conectar, listar,
+// revisar una carpeta) y devuelve la siguiente tarea, si hay.
+func (m *Model) Update(msg tea.Msg) tea.Cmd {
 	m.now = time.Now()
+	switch msg := msg.(type) {
+	case tea.KeyPressMsg:
+		return m.updateKey(msg)
+	case connectedMsg:
+		return m.onConnected(msg)
+	case listedMsg:
+		return m.onListed(msg)
+	case scannedMsg:
+		return m.onScanned(msg)
+	case testedMsg:
+		if f, ok := m.modal.(*connForm); ok {
+			f.tested(msg)
+		}
+	}
+	return nil
+}
+
+func (m *Model) updateKey(k tea.KeyPressMsg) tea.Cmd {
 	if m.modal != nil {
-		if m.modal.update(m, k) {
+		done, cmd := m.modal.update(m, k)
+		if done {
 			m.modal = nil
 		}
-		return
+		return cmd
 	}
 	if m.searching {
 		m.updateSearch(k)
-		return
+		return nil
 	}
-	m.updateTree(k)
+	return m.updateTree(k)
 }
 
 func (m *Model) updateSearch(k tea.KeyPressMsg) {
 	switch k.String() {
 	case "esc":
 		m.searching, m.query = false, ""
-		m.refresh(m.Selected())
+		m.refreshKeep()
 	case "enter":
 		m.searching = false
 	case "up", "down":
@@ -213,18 +376,18 @@ func (m *Model) updateSearch(k tea.KeyPressMsg) {
 	case "backspace":
 		if r := []rune(m.query); len(r) > 0 {
 			m.query = string(r[:len(r)-1])
-			m.refresh(m.Selected())
+			m.refreshKeep()
 		}
 	default:
 		if k.Text != "" {
 			m.query += k.Text
 			m.cur = 0
-			m.refresh(nil)
+			m.refresh("")
 		}
 	}
 }
 
-func (m *Model) updateTree(k tea.KeyPressMsg) {
+func (m *Model) updateTree(k tea.KeyPressMsg) tea.Cmd {
 	n := m.Selected()
 	switch k.String() {
 	case "q":
@@ -235,7 +398,7 @@ func (m *Model) updateTree(k tea.KeyPressMsg) {
 		m.step(1)
 	case "home":
 		m.cur = 0
-		m.refresh(nil)
+		m.refresh("")
 	case "end":
 		m.cur = len(m.rows) - 1
 		m.step(-1)
@@ -249,89 +412,148 @@ func (m *Model) updateTree(k tea.KeyPressMsg) {
 			m.step(1)
 		}
 	case "right", "l":
-		m.expand(n)
+		return m.expand(n)
 	case "left", "h":
 		m.collapse(n)
 	case "space":
-		m.toggle(n)
+		return m.toggle(n)
 	case "enter":
-		if n != nil && n.Kind == KindConn {
-			m.notify("Conectar a "+n.Name+" llega en la siguiente fase (diseño de demostración)", toastInfo)
-		} else {
-			m.toggle(n)
-		}
+		return m.activate(n)
 	case "/":
 		m.searching = true
 	case "esc":
 		if m.query != "" {
 			m.query = ""
-			m.refresh(n)
+			m.refreshKeep()
 		}
 	case "a":
 		m.modal = newAddMenu()
 	case "p":
 		m.modal = newScanModal()
 	case "n":
-		m.modal = newConnForm()
+		m.modal = newConnForm(m)
 	case "g":
 		m.modal = newGroupForm()
 	case "m":
 		if n != nil && n.Kind == KindConn {
 			m.modal = newMovePicker(n)
 		}
+	case "e":
+		if n != nil {
+			if c, ok := m.file.Connection(m.connOf(n)); ok {
+				m.modal = newEditForm(m, *c)
+			}
+		}
 	case "r":
-		if n != nil && n.Kind == KindFolder {
-			m.rescan(n)
+		return m.reloadNode(n)
+	case "x":
+		if n != nil {
+			m.disconnect(m.connOf(n), true)
+		}
+	case "d", "delete":
+		if n != nil {
+			m.modal = newRemoveConfirm(m, n)
 		}
 	case "?":
 		m.modal = helpModal{}
 	}
+	return nil
 }
 
-func (m *Model) toggle(n *Node) {
-	if n == nil || n.Kind == KindConn {
-		return
-	}
-	n.Open = !n.Open
-	m.refresh(n)
-}
-
-func (m *Model) expand(n *Node) {
+// activate es Enter: conecta, abre o cierra según lo seleccionado.
+func (m *Model) activate(n *Node) tea.Cmd {
 	switch {
-	case n == nil || n.Kind == KindConn:
+	case n == nil:
+		return nil
+	case n.Kind == KindConn:
+		st := m.state(n.Name)
+		if st.status == statusConnected {
+			return m.toggle(n)
+		}
+		return m.connect(n.Name)
+	case n.Kind == KindTable:
+		m.notify("La vista de datos de "+n.Name+" llega en la siguiente fase", toastInfo)
+		return nil
+	}
+	return m.toggle(n)
+}
+
+// toggle abre o cierra un nodo; al abrir una base sin tablas cargadas, las pide.
+func (m *Model) toggle(n *Node) tea.Cmd {
+	switch {
+	case n == nil || n.Kind == KindTable:
+		return nil
+	case n.Kind == KindConn && m.state(n.Name).status != statusConnected:
+		return m.connect(n.Name)
+	}
+	m.setOpen(n, !n.Open)
+	var cmd tea.Cmd
+	if n.Open && n.Kind == KindDatabase {
+		cmd = m.loadTables(n.ConnName, n.Database, false)
+	}
+	m.rebuild(n.ID)
+	return cmd
+}
+
+func (m *Model) expand(n *Node) tea.Cmd {
+	switch {
+	case n == nil || n.Kind == KindTable:
+	case n.Kind == KindConn && m.state(n.Name).status != statusConnected:
+		return m.connect(n.Name)
 	case !n.Open:
-		n.Open = true
-		m.refresh(n)
+		return m.toggle(n)
 	case len(n.Children) > 0:
 		m.step(1)
 	}
+	return nil
 }
 
 func (m *Model) collapse(n *Node) {
 	switch {
 	case n == nil:
-	case n.Kind != KindConn && n.Open && m.query == "":
-		n.Open = false
-		m.refresh(n)
+	case n.Kind != KindTable && n.Open && m.query == "":
+		m.setOpen(n, false)
+		m.rebuild(n.ID)
 	case n.parent != nil:
-		m.refresh(n.parent)
+		m.refresh(n.parent.ID)
 	}
 }
 
-// rescan simula volver a revisar una carpeta: solo agrega proyectos nuevos.
-func (m *Model) rescan(folder *Node) {
-	if m.rescanned[folder] {
-		m.notify("Sin cambios en "+folder.Name+": no hay proyectos nuevos", toastInfo)
-		return
+// reloadNode es «r»: revisa de nuevo una carpeta, o vuelve a leer las bases y
+// tablas de una conexión abierta.
+func (m *Model) reloadNode(n *Node) tea.Cmd {
+	switch {
+	case n == nil:
+		return nil
+	case n.Kind == KindFolder:
+		return m.rescan(n)
+	case n.Kind == KindConn || n.Kind == KindDatabase || n.Kind == KindTable:
+		return m.reloadConn(m.connOf(n))
 	}
-	m.rescanned[folder] = true
-	p := project("nuevo-servicio", folder.Path,
-		envConn("servicio", "mysql", "127.0.0.1", 3306, "app", "servicio", "", "", "DB_HOST", "DB_DATABASE"))
-	folder.Children = append(folder.Children, p)
-	folder.Open = true
-	folder.ScannedAt = "justo ahora"
-	m.ws.link()
-	m.glow(p)
-	m.refresh(p)
-	m.notify("1 proyecto nuevo en "+folder.Name+" · no se quitó nada", toastOK)
+	return nil
+}
+
+// connOf devuelve el nombre de la conexión a la que pertenece el nodo.
+func (m *Model) connOf(n *Node) string {
+	switch n.Kind {
+	case KindConn:
+		return n.Name
+	case KindDatabase, KindTable:
+		return n.ConnName
+	}
+	return ""
+}
+
+// errText es el texto de un error para mostrar en un aviso: sin la causa
+// técnica repetida, con lo esencial.
+func errText(err error) string {
+	var se *session.Error
+	if errors.As(err, &se) {
+		err = se.Err
+	}
+	var ae *driver.AdapterError
+	if errors.As(err, &ae) {
+		err = ae.Err
+	}
+	return err.Error()
 }

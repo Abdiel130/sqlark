@@ -7,6 +7,7 @@ import (
 	"github.com/Abdiel130/sqlark/internal/config"
 	"github.com/Abdiel130/sqlark/internal/driver"
 	"github.com/Abdiel130/sqlark/internal/dsn"
+	"github.com/Abdiel130/sqlark/internal/session"
 	"github.com/Abdiel130/sqlark/internal/theme"
 	"github.com/Abdiel130/sqlark/internal/tui"
 )
@@ -27,6 +28,7 @@ var engines = []engine{
 	{"cli", "motor de comandos (sqlark ping, ls, drivers, conn, version)", EngineVersion},
 	{"config", "conexiones guardadas (connections.toml) y origen de contraseñas", config.EngineVersion},
 	{"dsn", "interpretación de URLs y rutas de archivo", dsn.EngineVersion},
+	{"session", "sesiones: abrir, reutilizar y cerrar conexiones; contraseñas y errores", session.EngineVersion},
 	{"theme", "identidad visual: paleta Alba, estilos, glifos y color de cada motor", theme.EngineVersion},
 	{"tui", "interfaz interactiva: arranque animado y pantalla de conexiones", tui.EngineVersion},
 }

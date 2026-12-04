@@ -1,4 +1,4 @@
-# version=0.1.1
+# version=0.2.0
 
 # Changelog
 
@@ -8,6 +8,64 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/)
 y el proyecto usa [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [Unreleased]
+
+## [0.2.0] - 2026-12-04
+
+sqlark ya conecta de verdad. La pantalla de conexiones deja de ser de
+ejemplo: muestra las tuyas, guarda cada cambio al momento y, al conectar,
+despliega las bases de datos del servidor y las tablas de cada una. Por
+ahora se pueden recorrer pero no abrir: ver los datos de una tabla llega en
+la siguiente etapa. MySQL, MariaDB y SQLite conectan; PostgreSQL y SQL
+Server siguen planeados.
+
+### Added
+- **Conectar desde la interfaz**: al elegir una conexión, sqlark se conecta
+  y muestra el servidor, su versión, cuánto tardó en responder y sus bases
+  de datos; la base con la que se abre despliega sus tablas sola. Puedes
+  recargar las listas, desconectarte o conectar varias a la vez, y si la
+  conexión se cae se vuelve a abrir al usarla
+  (session 1.0.0, tui 0.2.0, theme 0.2.0).
+- **Conexión manual campo por campo**: eliges el motor y llenas servidor,
+  puerto, usuario y base sin armar ninguna dirección; en SQLite solo
+  indicas el archivo. Antes de guardar puedes probar la conexión y ver si
+  responde o qué revisar (tui 0.2.0, config 1.1.0).
+- **Editar conexiones**: cualquier conexión se corrige en el mismo
+  formulario, ya con sus datos. Las que salieron de un proyecto conservan
+  su origen: ahí solo cambias el nombre, el modo y el grupo (tui 0.2.0).
+- **Contraseña al conectar**: si una conexión no dice de dónde leer su
+  contraseña, sqlark te la pide antes de conectar, la recuerda mientras
+  esté abierto y nunca la escribe en disco. Si el servidor la rechaza, te
+  la vuelve a pedir (session 1.0.0, tui 0.2.0).
+- **Proyectos detectados de verdad**: al agregar una carpeta de proyectos,
+  sqlark lee el archivo de variables de cada uno y reconoce sus conexiones,
+  también las que llevan prefijo o vienen como dirección completa. La
+  conexión sigue al archivo: si cambias el servidor o la contraseña ahí,
+  sqlark usa lo nuevo, y la contraseña se lee al conectar sin copiarse
+  (config 1.1.0).
+- **Todo se guarda solo**: agregar, editar, mover a un grupo o quitar se
+  guarda al momento en tu configuración, sin perder lo que hayas cambiado a
+  mano con sqlark abierto. La primera vez deja una copia de tu archivo
+  original, y si el archivo tiene un error sqlark te lo muestra y no lo
+  toca (config 1.1.0, tui 0.2.0).
+- **Quitar sin miedo**: puedes quitar conexiones, grupos, carpetas o
+  proyectos de sqlark con confirmación; nunca se borra una base ni un
+  archivo, y un proyecto quitado no vuelve a aparecer al revisar su carpeta
+  (config 1.1.0, tui 0.2.0).
+- **Modo de demostración**: puedes abrir sqlark con conexiones y proyectos
+  de ejemplo para conocerlo, sin tocar tu configuración (cli 1.2.0).
+
+### Changed
+- **Errores que explican qué pasó**: cuando algo falla, sqlark distingue si
+  fue la contraseña, un servidor que no existe o no responde, una base que
+  no existe, un certificado o un dato mal escrito, y te sugiere qué revisar.
+  Esto vale igual en la interfaz y en la línea de comandos
+  (driver 2.0.0, adaptador mysql 1.1.0, adaptador sqlite 1.1.0, cli 1.2.0).
+- **Solo lectura garantizada en MySQL y MariaDB**: una conexión marcada
+  como de solo lectura le pide al servidor rechazar cualquier escritura, no
+  solo la evita desde sqlark (adaptador mysql 1.1.0).
+- **SQLite más cuidadoso**: un archivo que no es una base de datos o una
+  carpeta se rechazan al abrir con un mensaje claro, en lugar de fallar más
+  tarde (adaptador sqlite 1.1.0).
 
 ## [0.1.1] - 2026-12-04
 

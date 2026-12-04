@@ -9,7 +9,7 @@
 #
 #   ./run.sh                       abre la interfaz
 #   ./run.sh --no-splash           sin la animación de arranque
-#   ./run.sh --empty               sin conexiones de demostración (bienvenida)
+#   ./run.sh --demo                con conexiones de demostración (no toca tu configuración)
 #   ./run.sh version               cualquier subcomando y sus opciones
 #   ./run.sh ping ./datos.sqlite
 #

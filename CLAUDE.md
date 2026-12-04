@@ -7,7 +7,7 @@ Cliente TUI de bases de datos en Go. Proyecto personal de Abdiel Chávez
 
 - `make build` → `bin/sqlark`; `make test`; `make lint`
 - `make db-up && make test-integration && make db-down` (MySQL 13306, MariaDB 13307)
-- `./run.sh [args]` compila a `bin/sqlark-dev` y lo ejecuta sin instalar (`--no-splash`, `--empty`)
+- `./run.sh [args]` compila a `bin/sqlark-dev` y lo ejecuta sin instalar (`--no-splash`, `--demo`)
 - `./install.sh` instala en `~/.local/bin`
 
 ## Reglas

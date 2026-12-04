@@ -12,16 +12,28 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"slices"
 	"strings"
-	"sync"
+
+	"modernc.org/sqlite"
 
 	"github.com/Abdiel130/sqlark/internal/driver"
-
-	_ "modernc.org/sqlite" // registra "sqlite" en database/sql
+	"github.com/Abdiel130/sqlark/internal/driver/sqlbase"
 )
 
 // MemoryPath abre una base en memoria (útil para pruebas).
 const MemoryPath = ":memory:"
+
+// Códigos primarios de SQLite que sqlark distingue.
+const (
+	codePerm     = 3
+	codeBusy     = 5
+	codeLocked   = 6
+	codeReadOnly = 8
+	codeCantOpen = 14
+	codeAuth     = 23
+	codeNotADB   = 26
+)
 
 func init() { driver.Register(New()) }
 
@@ -53,32 +65,44 @@ func (d *Driver) Open(ctx context.Context, cfg driver.ConnConfig) (driver.Conn, 
 		path = cfg.Database
 	}
 	if path == "" {
-		return nil, driver.Wrap(driver.ErrUnreachable, errors.New("falta la ruta del archivo SQLite"))
+		return nil, driver.Errorf(driver.ErrConfig, "falta la ruta del archivo SQLite")
 	}
 	memory := path == MemoryPath
 
-	if !memory && !cfg.Create {
-		if _, err := os.Stat(path); errors.Is(err, fs.ErrNotExist) {
-			return nil, driver.Wrap(driver.ErrUnreachable,
-				fmt.Errorf("el archivo %q no existe (usa --create para crearlo)", path))
+	if !memory {
+		st, err := os.Stat(path)
+		switch {
+		case errors.Is(err, fs.ErrNotExist) && !cfg.Create:
+			return nil, driver.Errorf(driver.ErrUnreachable, "el archivo %q no existe (usa --create para crearlo)", path)
+		case errors.Is(err, fs.ErrPermission):
+			return nil, driver.Wrap(driver.ErrAuth, err)
+		case err == nil && st.IsDir():
+			return nil, driver.Errorf(driver.ErrConfig, "%q es una carpeta, no un archivo SQLite", path)
 		}
 	}
 
 	db, err := sql.Open("sqlite", buildDSN(path, cfg))
 	if err != nil {
-		return nil, driver.Wrap(driver.ErrUnreachable, err)
+		return nil, driver.Wrap(driver.ErrConfig, err)
 	}
+	pool := sqlbase.DefaultPool
 	if memory {
-		// Cada conexión a :memory: es una base distinta: se usa una sola.
-		db.SetMaxOpenConns(1)
-	} else {
-		db.SetMaxOpenConns(4)
+		// Cada conexión a :memory: es una base distinta: se usa una sola y
+		// nunca se cierra por inactividad (se perderían los datos).
+		pool = sqlbase.Pool{MaxOpen: 1, MaxIdle: 1}
 	}
-	if err := db.PingContext(ctx); err != nil {
-		_ = db.Close()
-		return nil, driver.Wrap(driver.ErrUnreachable, err)
+	base, err := sqlbase.Open(ctx, db, sqlbase.Options{Pool: pool, Classify: classify, Check: checkFile})
+	if err != nil {
+		return nil, err
 	}
-	return &Conn{db: db, path: path}, nil
+	return &Conn{DB: base, path: path}, nil
+}
+
+// checkFile lee el esquema: el ping de SQLite no abre el archivo de verdad,
+// así que un archivo que no es base de datos pasaría sin esta consulta.
+func checkFile(ctx context.Context, db *sql.DB) error {
+	var n int
+	return db.QueryRowContext(ctx, "SELECT count(*) FROM sqlite_schema").Scan(&n)
 }
 
 func buildDSN(path string, cfg driver.ConnConfig) string {
@@ -100,12 +124,29 @@ func buildDSN(path string, cfg driver.ConnConfig) string {
 	return "file:" + esc + "?mode=" + mode + "&" + strings.Join(params, "&")
 }
 
+// classify reconoce los códigos de SQLite.
+func classify(err error) error {
+	var se *sqlite.Error
+	if !errors.As(err, &se) {
+		return nil
+	}
+	switch se.Code() & 0xff {
+	case codeCantOpen:
+		return driver.ErrUnreachable
+	case codeNotADB:
+		return driver.ErrConfig
+	case codePerm, codeAuth, codeReadOnly:
+		return driver.ErrAuth
+	case codeBusy, codeLocked:
+		return driver.ErrTimeout
+	}
+	return nil
+}
+
 // Conn es una conexión SQLite.
 type Conn struct {
-	db        *sql.DB
-	path      string
-	closeOnce sync.Once
-	closeErr  error
+	*sqlbase.DB
+	path string
 }
 
 var (
@@ -114,13 +155,10 @@ var (
 	_ driver.TableLister    = (*Conn)(nil)
 )
 
-// Ping verifica la conexión.
-func (c *Conn) Ping(ctx context.Context) error { return c.db.PingContext(ctx) }
-
 // Server devuelve la versión de la librería SQLite.
 func (c *Conn) Server(ctx context.Context) (driver.ServerInfo, error) {
 	var v string
-	if err := c.db.QueryRowContext(ctx, "SELECT sqlite_version()").Scan(&v); err != nil {
+	if err := c.Row(ctx, "SELECT sqlite_version()", nil, &v); err != nil {
 		return driver.ServerInfo{}, err
 	}
 	return driver.ServerInfo{Flavor: "sqlite", Version: v, Database: c.path}, nil
@@ -129,29 +167,9 @@ func (c *Conn) Server(ctx context.Context) (driver.ServerInfo, error) {
 // Dialect devuelve el dialecto SQLite.
 func (c *Conn) Dialect() driver.Dialect { return Dialect{} }
 
-// Close cierra la conexión.
-func (c *Conn) Close() error {
-	c.closeOnce.Do(func() { c.closeErr = c.db.Close() })
-	return c.closeErr
-}
-
 // Databases lista las bases adjuntas ("main", "temp" y las de ATTACH).
 func (c *Conn) Databases(ctx context.Context) ([]string, error) {
-	rows, err := c.db.QueryContext(ctx, "PRAGMA database_list")
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var out []string
-	for rows.Next() {
-		var seq int
-		var name, file string
-		if err := rows.Scan(&seq, &name, &file); err != nil {
-			return nil, err
-		}
-		out = append(out, name)
-	}
-	return out, rows.Err()
+	return c.Strings(ctx, "SELECT name FROM pragma_database_list ORDER BY seq")
 }
 
 // Tables lista tablas y vistas de la base indicada ("" = main).
@@ -159,28 +177,24 @@ func (c *Conn) Tables(ctx context.Context, database string) ([]driver.TableInfo,
 	if database == "" || database == c.path {
 		database = "main"
 	}
-	q := fmt.Sprintf(`SELECT name, type FROM %s.sqlite_schema
-		WHERE type IN ('table','view') AND name NOT LIKE 'sqlite\_%%' ESCAPE '\'
-		ORDER BY name`, Dialect{}.QuoteIdent(database))
-	rows, err := c.db.QueryContext(ctx, q)
+	dbs, err := c.Databases(ctx)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	out := []driver.TableInfo{}
-	for rows.Next() {
-		var t driver.TableInfo
-		var kind string
-		if err := rows.Scan(&t.Name, &kind); err != nil {
-			return nil, err
-		}
-		t.Kind = driver.KindTable
-		if kind == "view" {
-			t.Kind = driver.KindView
-		}
-		out = append(out, t)
+	if !slices.Contains(dbs, database) {
+		return nil, driver.Errorf(driver.ErrNotFound, "%q", database)
 	}
-	return out, rows.Err()
+	q := fmt.Sprintf(`SELECT name, type FROM %s.sqlite_schema
+		WHERE type IN ('table','view') AND name NOT LIKE 'sqlite\_%%' ESCAPE '\'
+		ORDER BY name`, Dialect{}.QuoteIdent(database))
+	return c.DB.Tables(ctx, q, tableKind)
+}
+
+func tableKind(t string) driver.TableKind {
+	if t == "view" {
+		return driver.KindView
+	}
+	return driver.KindTable
 }
 
 // Dialect es el dialecto SQL de SQLite.

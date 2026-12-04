@@ -31,7 +31,7 @@ func TestBuildConfig(t *testing.T) {
 	if mc.TLSConfig != "skip-verify" || mc.Params["charset"] != "utf8mb4" {
 		t.Errorf("params no se pasaron: %+v", mc)
 	}
-	if mc.Timeout != defaultTimeout || !mc.ParseTime {
+	if mc.Timeout != driver.DefaultTimeout || !mc.ParseTime {
 		t.Errorf("defaults incorrectos: %+v", mc)
 	}
 

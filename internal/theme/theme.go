@@ -5,6 +5,7 @@ package theme
 
 import (
 	"strings"
+	"time"
 
 	"charm.land/lipgloss/v2"
 )
@@ -29,7 +30,25 @@ const (
 	GlyphHorizon   = "─"
 	GlyphHorizonHi = "━"
 	GlyphCaret     = "▏"
+	GlyphTable     = "≡"
+	GlyphView      = "≈"
+	GlyphError     = "×"
 )
+
+// glyphSpin son los cuadros del indicador de espera: el sol que gira
+// alrededor del horizonte.
+var glyphSpin = [...]string{"◐", "◓", "◑", "◒"}
+
+// spinFrame es lo que dura cada cuadro del indicador de espera.
+const spinFrame = 120 * time.Millisecond
+
+// Spin devuelve el cuadro del indicador de espera para el tiempo transcurrido.
+func Spin(elapsed time.Duration) string {
+	if elapsed < 0 {
+		elapsed = 0
+	}
+	return glyphSpin[int(elapsed/spinFrame)%len(glyphSpin)]
+}
 
 // Theme junta la paleta con los estilos semánticos que usa la interfaz.
 type Theme struct {

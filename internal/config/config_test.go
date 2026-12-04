@@ -59,7 +59,7 @@ read_only = true
 		t.Errorf("local: %+v", cfg)
 	}
 	t.Setenv("SQLARK_TEST_PW", "secreto")
-	if pw, err := c.ResolvePassword(context.Background()); err != nil || pw != "secreto" {
+	if pw, err := c.ResolvePassword(context.Background(), nil); err != nil || pw != "secreto" {
 		t.Errorf("password_env: %q %v", pw, err)
 	}
 
@@ -96,7 +96,7 @@ func TestRejectsPlainPassword(t *testing.T) {
 
 func TestPasswordCmd(t *testing.T) {
 	c := config.Connection{Name: "x", PasswordCmd: "printf 'abc\\n'"}
-	pw, err := c.ResolvePassword(context.Background())
+	pw, err := c.ResolvePassword(context.Background(), nil)
 	if err != nil || pw != "abc" {
 		t.Errorf("password_cmd: %q %v", pw, err)
 	}

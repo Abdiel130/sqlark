@@ -74,6 +74,9 @@ func (m *Model) layout() (treeW, detailW int) {
 
 func (m *Model) body() []string {
 	bh := m.bodyHeight()
+	if m.loadErr != nil {
+		return fx.Fit(m.brokenFile(), m.w, bh)
+	}
 	if m.ws.Empty() {
 		return fx.Fit(m.welcome(), m.w, bh)
 	}
@@ -158,7 +161,13 @@ func (m *Model) treeRow(r row, selected bool, w int) string {
 
 	switch n.Kind {
 	case KindConn:
-		b.WriteString(theme.Fg(p.Engine(n.Conn.Driver)).Render(theme.GlyphConn))
+		b.WriteString(m.connGlyph(n))
+	case KindTable:
+		g := theme.GlyphTable
+		if n.View {
+			g = theme.GlyphView
+		}
+		b.WriteString(theme.Fg(p.Faint).Render(g))
 	default:
 		arrow := theme.GlyphClosed
 		if n.Open || m.query != "" {
@@ -182,10 +191,43 @@ func (m *Model) treeRow(r row, selected bool, w int) string {
 	return line
 }
 
+// connGlyph muestra el estado de la conexión en el color de su motor:
+// ○ sin conectar, ● conectada, el sol girando mientras conecta y × si falló.
+func (m *Model) connGlyph(n *Node) string {
+	p := m.th.P
+	col := p.Engine(n.Conn.Driver)
+	st, ok := m.conns[n.Name]
+	switch {
+	case ok && st.status == statusConnecting:
+		return theme.Fg(p.Amber).Render(theme.Spin(m.now.Sub(st.since)))
+	case ok && st.status == statusConnected:
+		return theme.Fg(col).Bold(true).Render(theme.GlyphConn)
+	case ok && st.status == statusFailed, n.Conn.Err != nil:
+		return theme.Fg(p.Red).Render(theme.GlyphError)
+	}
+	return theme.Fg(col).Render(theme.GlyphConnOff)
+}
+
 // rowMeta es el dato breve a la derecha de cada fila.
 func (m *Model) rowMeta(n *Node) string {
 	t := m.th
 	switch n.Kind {
+	case KindDatabase:
+		st := m.state(n.ConnName)
+		switch {
+		case st.loading[n.Database]:
+			return t.Accent.Render(theme.Spin(m.now.Sub(st.since)))
+		case st.tableErr[n.Database] != nil:
+			return t.Danger.Render("error")
+		case st.tables[n.Database] != nil:
+			return t.Faint.Render(strconv.Itoa(len(st.tables[n.Database])))
+		}
+		return ""
+	case KindTable:
+		if n.View {
+			return t.Faint.Render("vista")
+		}
+		return ""
 	case KindFolder:
 		return t.Faint.Render(plural(len(n.Children), "proyecto", "proyectos"))
 	case KindProject:
@@ -194,6 +236,9 @@ func (m *Model) rowMeta(n *Node) string {
 		return t.Faint.Render(strconv.Itoa(n.Conns()))
 	case KindConn:
 		s := theme.Fg(t.P.Engine(n.Conn.Driver).Mix(t.P.Ink, 0.25)).Render(n.Conn.Driver)
+		if st, ok := m.conns[n.Name]; ok && st.listing {
+			s = t.Accent.Render(theme.Spin(m.now.Sub(st.since))) + " " + s
+		}
 		if n.Conn.ReadOnly {
 			s = t.Warn.Render("lectura") + t.Faint.Render(" "+theme.GlyphDot+" ") + s
 		}
@@ -245,12 +290,18 @@ func (m *Model) footer() string {
 		hints = t.Hints("p", "carpeta de proyectos", "n", "conexión", "g", "grupo")
 	case n == nil:
 		hints = t.Hints("a", "agregar", "/", "buscar")
+	case n.Kind == KindConn && m.state(n.Name).status == statusConnected:
+		hints = t.Hints("→←", "abrir/cerrar", "r", "recargar", "x", "desconectar", "e", "editar", "m", "mover", "d", "quitar")
 	case n.Kind == KindConn:
-		hints = t.Hints(theme.GlyphEnter, "conectar", "m", "mover a grupo", "a", "agregar", "/", "buscar")
+		hints = t.Hints(theme.GlyphEnter, "conectar", "e", "editar", "m", "mover", "d", "quitar", "a", "agregar", "/", "buscar")
+	case n.Kind == KindDatabase:
+		hints = t.Hints("→←", "abrir/cerrar", "r", "recargar", "x", "desconectar", "/", "buscar")
+	case n.Kind == KindTable:
+		hints = t.Hints(theme.GlyphEnter, "abrir", "r", "recargar", "x", "desconectar", "/", "buscar")
 	case n.Kind == KindFolder:
-		hints = t.Hints("→←", "abrir/cerrar", "r", "revisar de nuevo", "a", "agregar", "/", "buscar")
+		hints = t.Hints("→←", "abrir/cerrar", "r", "revisar de nuevo", "d", "quitar", "a", "agregar", "/", "buscar")
 	default:
-		hints = t.Hints("→←", "abrir/cerrar", "a", "agregar", "/", "buscar")
+		hints = t.Hints("→←", "abrir/cerrar", "d", "quitar", "a", "agregar", "/", "buscar")
 	}
 	right := t.Hints("?", "ayuda", "q", "salir")
 	if s := m.toastView(); s != "" {
@@ -264,7 +315,8 @@ func (m *Model) toastView() string {
 		return ""
 	}
 	age := m.now.Sub(m.toast.at)
-	if age >= toastDur {
+	dur := m.toast.dur()
+	if age >= dur {
 		return ""
 	}
 	p := m.th.P
@@ -274,10 +326,43 @@ func (m *Model) toastView() string {
 		icon, col = theme.GlyphCheck, p.Sage
 	case toastWarn:
 		icon, col = "!", p.Gold
+	case toastErr:
+		icon, col = theme.GlyphError, p.Red
 	}
-	// Entra y sale con un fundido desde el fondo.
-	k := fx.Progress(age, 0, fadeDur) * (1 - fx.Progress(age, toastDur-fadeDur*2, fadeDur*2))
-	return theme.Fg(p.Ink.Mix(col, k)).Bold(true).Render(icon) + " " + theme.Fg(p.Ink.Mix(p.Text, k)).Render(m.toast.text)
+	// Entra y sale con un fundido desde el fondo. Un aviso largo se corta
+	// para no tapar las pistas.
+	text := m.toast.text
+	if maxW := max(m.w*3/5, 20); ansi.StringWidth(text) > maxW {
+		text = ansi.Truncate(text, maxW, "…")
+	}
+	k := fx.Progress(age, 0, fadeDur) * (1 - fx.Progress(age, dur-fadeDur*2, fadeDur*2))
+	return theme.Fg(p.Ink.Mix(col, k)).Bold(true).Render(icon) + " " + theme.Fg(p.Ink.Mix(p.Text, k)).Render(text)
+}
+
+// brokenFile explica que connections.toml tiene un error: sqlark no lo
+// sobrescribe hasta que se corrija.
+func (m *Model) brokenFile() string {
+	t := m.th
+	w := min(m.w-8, 76)
+	lines := []string{
+		t.Danger.Render(theme.GlyphError),
+		"",
+		t.Title.Render("No se pudo leer connections.toml"),
+		"",
+	}
+	lines = append(lines, wrap(t.Muted.Render, m.loadErr.Error(), w)...)
+	lines = append(lines, "")
+	lines = append(lines, wrap(t.Faint.Render, "Corrígelo y vuelve a abrir sqlark. Mientras tanto no se guarda nada, para no perder lo que ya tiene.", w)...)
+	if p := m.store.Path(); p != "" {
+		lines = append(lines, "", t.Info.Render(display(p)))
+	}
+	pad := strings.Repeat(" ", max((m.w-w)/2, 0))
+	top := max((m.bodyHeight()-len(lines))/2-1, 0)
+	out := make([]string, top, top+len(lines))
+	for _, l := range lines {
+		out = append(out, pad+l)
+	}
+	return strings.Join(out, "\n")
 }
 
 // --- Bienvenida --------------------------------------------------------------
@@ -288,7 +373,7 @@ func (m *Model) welcome() string {
 	t := m.th
 	opts := []struct{ key, title, desc string }{
 		{"p", "Carpeta de proyectos", "revisa cada subcarpeta y agrega las conexiones de sus .env"},
-		{"n", "Conexión manual", "una URL, un archivo SQLite o los datos sueltos"},
+		{"n", "Conexión manual", "eliges el motor y llenas servidor, usuario y base"},
 		{"g", "Grupo", "para ordenar conexiones a tu manera"},
 	}
 	var lines []string

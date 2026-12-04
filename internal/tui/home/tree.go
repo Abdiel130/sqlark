@@ -24,11 +24,16 @@ const (
 	KindGroup
 	// KindConn es una conexión a una base de datos.
 	KindConn
+	// KindDatabase es una base de datos de una conexión abierta.
+	KindDatabase
+	// KindTable es una tabla o vista de una base.
+	KindTable
 )
 
-// Conn describe una conexión. Nunca guarda la contraseña: solo de dónde leerla.
+// Conn describe una conexión para mostrarla. Nunca guarda la contraseña:
+// solo de dónde leerla.
 type Conn struct {
-	Driver   string // nombre del adaptador: mysql, mariadb, sqlite…
+	Driver   string // adaptador o sabor (mysql, mariadb, sqlite…): da el color
 	Host     string
 	Port     int
 	User     string
@@ -41,6 +46,10 @@ type Conn struct {
 	EnvKeys      []string // variables del .env que se usaron
 	Project      string   // proyecto de origen, si se detectó en una carpeta
 	LastUsed     string
+
+	// Err es el error al leer su configuración (por ejemplo, el .env ya no
+	// existe). La conexión se muestra igual para poder corregirla o quitarla.
+	Err error
 }
 
 // URL arma la URL de la conexión, sin contraseña.
@@ -65,6 +74,8 @@ func (c *Conn) URL() string {
 
 // Node es un nodo del árbol.
 type Node struct {
+	// ID identifica al nodo entre reconstrucciones del árbol (cursor,
+	// abierto/cerrado, brillo).
 	ID       string
 	Kind     Kind
 	Name     string
@@ -74,8 +85,14 @@ type Node struct {
 	Conn     *Conn
 
 	// Carpeta de proyectos.
-	Omitted   []string // subcarpetas sin .env
-	ScannedAt string
+	FolderPath string // como está guardada (clave en connections.toml)
+	Omitted    []string
+	ScannedAt  string
+
+	// Base o tabla: a qué conexión y base pertenece.
+	ConnName string
+	Database string
+	View     bool
 
 	Added time.Time // cuándo se agregó: brilla un momento al aparecer
 
@@ -117,6 +134,22 @@ func (w *Workspace) Conns() int {
 	return total
 }
 
+// walk recorre todos los nodos.
+func (w *Workspace) walk(fn func(n *Node)) {
+	var visit func(n *Node)
+	visit = func(n *Node) {
+		fn(n)
+		for _, c := range n.Children {
+			visit(c)
+		}
+	}
+	for _, list := range [][]*Node{w.Folders, w.Groups, w.Loose} {
+		for _, n := range list {
+			visit(n)
+		}
+	}
+}
+
 // link recalcula los padres después de cambiar el árbol.
 func (w *Workspace) link() {
 	var walk func(n, parent *Node)
@@ -133,35 +166,15 @@ func (w *Workspace) link() {
 	}
 }
 
-// remove quita un nodo de donde esté.
-func (w *Workspace) remove(n *Node) {
-	drop := func(list []*Node) []*Node {
-		out := list[:0]
-		for _, x := range list {
-			if x != n {
-				out = append(out, x)
-			}
+// find busca un nodo por ID.
+func (w *Workspace) find(id string) *Node {
+	var out *Node
+	w.walk(func(n *Node) {
+		if out == nil && n.ID == id {
+			out = n
 		}
-		return out
-	}
-	if n.parent != nil {
-		n.parent.Children = drop(n.parent.Children)
-		return
-	}
-	w.Folders, w.Groups, w.Loose = drop(w.Folders), drop(w.Groups), drop(w.Loose)
-}
-
-// Move mueve una conexión a un grupo (nil = sin grupo). Agrupar es manual:
-// la conexión deja su proyecto y conserva su origen en Conn.Project.
-func (w *Workspace) Move(conn, group *Node) {
-	w.remove(conn)
-	if group == nil {
-		w.Loose = append(w.Loose, conn)
-	} else {
-		group.Children = append(group.Children, conn)
-		group.Open = true
-	}
-	w.link()
+	})
+	return out
 }
 
 // --- Filas visibles ------------------------------------------------------------
