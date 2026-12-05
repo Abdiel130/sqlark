@@ -340,8 +340,8 @@ func TestConexionManualPorCampos(t *testing.T) {
 		press(m, "backspace")
 	}
 	press(m, "LOCAL_PW")
-	formTo(t, m, fReadOnly)
-	press(m, "space")
+	formTo(t, m, fMode)
+	press(m, "left") // de lectura y escritura a solo lectura (da la vuelta)
 	ctrl(m, 's')
 	if m.modal != nil {
 		t.Fatalf("debió guardarse; err=%q", m.modal.(*connForm).err)
@@ -637,12 +637,61 @@ func TestEditarConexionDeEnvSoloNombreModoYGrupo(t *testing.T) {
 	if !strings.Contains(screen(m), ".env") {
 		t.Error("explica dónde se cambian los datos")
 	}
-	formTo(t, m, fReadOnly)
-	press(m, "space")
+	formTo(t, m, fMode)
+	press(m, "right") // producción
 	ctrl(m, 's')
 	saved, _ = m.store.Load()
 	c, _ := saved.Connection(name)
-	if !c.ReadOnly || c.EnvFile != orig.EnvFile || c.Env != orig.Env || c.Project != orig.Project {
+	if !c.Production || c.ReadOnly || c.EnvFile != orig.EnvFile || c.Env != orig.Env || c.Project != orig.Project {
 		t.Errorf("conserva el origen: %+v", c)
+	}
+}
+
+func TestEnterConectaYPideAbrirLaBase(t *testing.T) {
+	m := newDemo(t, 140, 40)
+	selectName(t, m, "inventario-casa")
+	press(m, "enter")
+	req, ok := m.TakeOpen()
+	if !ok || req.Conn != "inventario-casa" || req.Database != "main" || req.Engine != "sqlite" {
+		t.Fatalf("Enter conecta y pide abrir su base: %+v %v", req, ok)
+	}
+	if req.Y != m.CursorY() || req.Y < bodyTop {
+		t.Errorf("el telón se abre desde la fila del cursor: %d", req.Y)
+	}
+	if _, ok := m.TakeOpen(); ok {
+		t.Error("el pedido se entrega una sola vez")
+	}
+	// En la base y en una tabla, Enter también abre (la tabla, ya elegida).
+	selectName(t, m, "main")
+	press(m, "enter")
+	if req, ok := m.TakeOpen(); !ok || req.Database != "main" || req.Table != "" {
+		t.Errorf("Enter en la base: %+v", req)
+	}
+	// → solo conecta, sin abrir.
+	press(m, "x")
+	selectName(t, m, "inventario-casa")
+	press(m, "right")
+	if _, ok := m.TakeOpen(); ok {
+		t.Error("→ conecta sin abrir la base")
+	}
+}
+
+func TestRatonEnElArbol(t *testing.T) {
+	m := newDemo(t, 140, 40)
+	selectName(t, m, "inventario-casa")
+	y := m.CursorY()
+	press(m, "home")
+	drain(m, m.Mouse(tea.MouseClickMsg{X: 6, Y: y, Button: tea.MouseLeft}))
+	if n := m.Selected(); n == nil || n.Name != "inventario-casa" {
+		t.Fatalf("clic elige la fila: %+v", n)
+	}
+	drain(m, m.Mouse(tea.MouseClickMsg{X: 6, Y: y, Button: tea.MouseLeft}))
+	if _, ok := m.TakeOpen(); !ok {
+		t.Error("doble clic hace lo mismo que Enter")
+	}
+	before := m.cur
+	drain(m, m.Mouse(tea.MouseWheelMsg{X: 6, Y: 10, Button: tea.MouseWheelUp}))
+	if m.cur >= before {
+		t.Error("la rueda sube")
 	}
 }

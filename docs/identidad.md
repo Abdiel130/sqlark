@@ -76,6 +76,12 @@ colores de motor sobre el fondo y la fila seleccionada en las dos variantes.
 | `›` | ubicación, «se mueve a» |
 | `⏎` | Enter |
 | `·` | separador de datos |
+| `◆` | tabla fijada |
+| `↑` `↓` | orden ascendente / descendente |
+| `+` `−` `•` | fila nueva, por borrar, con cambios (sin guardar) |
+| `→` `←` | relación: apunta a otra tabla / otra tabla apunta a esta |
+| `━` | esqueleto mientras cargan los datos |
+| `+` `×` | abrir una pestaña nueva / cerrar la pestaña |
 
 ## Movimiento
 
@@ -87,6 +93,13 @@ colores de motor sobre el fondo y la fila seleccionada en las dos variantes.
 | Revisar carpeta | El brillo del horizonte barre la barra mientras aparecen las subcarpetas una por una. | 0.14 s por subcarpeta |
 | Avisos | Aparecen y se van con un fundido desde el fondo. Los de error duran más. | 2.6 s (errores 6 s) |
 | Conectando | El sol gira en el lugar de la conexión mientras conecta o lee. | 0.12 s por cuadro |
+| Entrar a una base | La pantalla se abre como telón desde la fila elegida: lo de arriba sube, lo de abajo baja (ya apagados) y en medio aparece la vista de base, enmarcada por dos horizontes que crecen desde el nombre y se apagan al llegar a las orillas. Las teclas ya van a la vista nueva desde el primer cuadro. | 0.34 s |
+| Volver a conexiones | El mismo telón se cierra sobre la fila de la base. | 0.24 s |
+| Cambiar de pestaña | El subrayado ámbar se desliza a la pestaña nueva. | 0.16 s |
+| Abrir una pestaña de trabajo | Su nombre aparece en ámbar en la franja y se apaga poco a poco. | 1.4 s |
+| Cambiar de registro | En la vista de registro, los valores aparecen con un fundido breve; nada cambia de lugar. | 0.15 s |
+| Reordenar tablas | Al cambiar de orden, la lista aparece en cascada; la tabla movida o fijada brilla un momento. | 14 ms por fila |
+| Cargando datos | Si la respuesta tarda, barras apagadas con un brillo que las recorre ocupan el lugar de las filas. | aparece a los 70 ms |
 
 - Cualquier tecla adelanta la salida del arranque; `--no-splash` o
   `SQLARK_NO_SPLASH=1` lo omiten. En terminales muy pequeñas no se muestra.
@@ -141,7 +154,7 @@ colores de motor sobre el fondo y la fila seleccionada en las dos variantes.
 | `↑↓` / `jk` | moverse (salta títulos y espacios) |
 | `→` / `l` | abrir, o entrar al primer hijo |
 | `←` / `h` | cerrar, o ir al padre |
-| `Enter` | conectar (conexión) o abrir/cerrar; en una base, ver sus tablas |
+| `Enter` | conectar y abrir su base; en una base o tabla, abrir la vista de base; en carpetas y grupos, abrir/cerrar |
 | `/` | buscar (letras en orden); `Esc` limpia |
 | `a` | menú agregar |
 | `p` / `n` / `g` | carpeta de proyectos / conexión manual / grupo |
@@ -157,3 +170,112 @@ El árbol sale de `connections.toml` y cada cambio (agregar, mover, quitar) se
 guarda al momento. Al conectar, la conexión se despliega con sus bases y la
 base con la que se abre muestra sus tablas. `sqlark --demo` abre con
 conexiones de ejemplo en una carpeta temporal, sin tocar la configuración.
+
+## Vista de base
+
+Es la pantalla donde más tiempo se pasa: se entra con `Enter` en una base,
+en una tabla o en una conexión (si se sabe con qué base abre) y se vuelve con
+`q` o `esc` desde la lista de tablas. Al salir pregunta si guardar el
+espacio de trabajo (ver abajo).
+
+```
+ ◓ sqlark  ›  plazas  ›  plazas                  ● mysql 8.0.36  ·  datos de ejemplo
+━━━━━━━━━━━━━━━━──────────────────────────────────────────────────────────────────────
+                                1 ≡ reservaciones ×   2 ≡ huespedes · id = 771 •  +
+  TABLAS 17     inteligente ▾ │ ≡ reservaciones  Reservaciones   1 248 filas · 15 columnas
+  / buscar tabla              │ 1 Datos   2 Columnas 15   3 Índices 4   4 Relaciones 5 …
+                              │ ━━━━━━━───────────────────────────────────────────────────
+  FIJADAS                  1  │
+  ◆ reservaciones       1.2k  │      id  folio      huesped_id     llegada     estado    ›
+                              │      pk  varchar    → huespedes    date        enum
+  MÁS USADAS               2  │ ▌ 1   1  R-104000          188     2026-07-23  confirmada
+ ▌≡ pagos               2.1k  │ • 2   2  R-104007          540     2026-07-22  cerrada
+  ≡ huespedes            842  │   3   3  R-104014           17     2026-10-09  cancelada
+                              │ • 2 cambios sin guardar   ctrl+s revisar y guardar
+  OTRAS                   12  │  where estado = 'cerrada'▏      orden total desc  límite 200
+
+ ⏎ editar   / filtrar   f este valor   n nueva   d borrar   s ordenar     ? ayuda   q volver
+```
+
+- **Arriba, las pestañas de trabajo**: cada una es una tabla con su filtro,
+  su orden, su posición y la pestaña interna a la vista. Elegir una tabla en
+  la lista la muestra en la pestaña del frente; `ctrl+⏎` (o `ctrl`+clic, o
+  clic medio) la abre en otra. Seguir una relación (`>`, `ctrl`+clic en una
+  llave foránea, `⏎` en *Relaciones*) siempre abre otra pestaña junto a la
+  actual, así la fila de la que se partió no se pierde: `<` regresa a ella.
+  Si ya hay una pestaña con esa tabla y ese filtro, se pasa a ella. La
+  pestaña muestra el filtro y `•` si su tabla tiene cambios sin guardar
+  (los cambios son de la tabla: los ven todas sus pestañas y no se pierden
+  al cerrar una). Si no caben, se ven las que rodean a la del frente y
+  `‹n` `n›` cuentan las escondidas.
+- **El espacio de trabajo**: al salir, sqlark pregunta si guardarlo. Si sí,
+  al volver a abrir esa base se restauran las pestañas tal cual (tabla,
+  filtro, orden, límite, fila y columna, ficha, anchos, columnas elegidas,
+  pestaña interna e historial de filtros); si no, se borra y la próxima vez
+  empieza vacío. Nunca guarda datos ni cambios sin guardar: esos se guardan
+  o se descartan antes de salir.
+- **Izquierda, las tablas**, en el orden que elijas con `o` (se recuerda por
+  base): *inteligente* (fijadas, luego lo que más usas últimamente, luego el
+  resto), *recientes*, *frecuentes*, *a-z* o *personalizado* (lo acomodas con
+  `K` y `J` o arrastrando). Las fijadas (`p`) van siempre arriba. El dato de
+  la derecha explica el lugar: filas, hace cuánto o cuántas veces. El orden
+  se calcula al abrir y al cambiar de modo, nunca bajo el cursor.
+- **Derecha, la tabla** en pestañas: *Datos* (rejilla editable), *Columnas*,
+  *Índices*, *Relaciones* (salientes y entrantes), *DDL* e *Info*. Recorrer la
+  lista muestra cada tabla al instante; `Enter` o `tab` pasan a ella.
+- **La rejilla**: la primera columna se queda fija al desplazarse; bajo cada
+  nombre va su tipo (o a qué tabla apunta); la celda del cursor lleva el fondo
+  elevado. Los cambios no se escriben al momento: se ven en su color (dorado
+  editado, verde nuevo, tachado por borrar) y `ctrl+s` los muestra antes de
+  guardarlos. Al acercarse al final se carga la página siguiente sola.
+- **La ficha** (`space`) muestra la fila del cursor en vertical, con valores
+  completos; a lo ancho se acomoda a la derecha de la rejilla.
+- **La vista de registro** (`v`) muestra un registro a la vez a todo el
+  panel: columna, valor completo (hasta 14 renglones) y tipo. `←→` cambian de
+  fila y `↑↓` de columna (con `ctrl`, hasta el primero o el último); se edita, filtra y sigue relaciones igual que en la
+  rejilla. Se recuerda por tabla, y una tabla de una sola fila (las de
+  configuración) abre así sola hasta que elijas otra cosa.
+- **Abajo, la barra de consulta**: *where*, *orden* y *límite* siempre a la
+  vista. `/` entra al where; `tab` completa columnas y valores de enum.
+- **Angosta** (menos de 84 columnas): un panel a la vez y `tab` cambia.
+
+### Teclas de la vista de base
+
+| Tecla | Acción |
+|---|---|
+| `tab` | tablas ⇄ datos |
+| `1`…`6`, `[` `]` | pestañas internas: datos, columnas, índices, relaciones, DDL, info |
+| `ctrl+t` · `ctrl+w` | pestaña de trabajo nueva (vacía) · cerrarla (la última se vacía) |
+| `alt+1`…`alt+9`, `alt+←→` / `ctrl+pgup` `ctrl+pgdn` | ir a una pestaña de trabajo; anterior o siguiente |
+| `ctrl+⏎` (o `alt+⏎`) | en la lista de tablas: abrir en otra pestaña |
+| `↑↓←→` / `hjkl`, `g` `G`, `0` `$` | moverse; primera y última fila, primera y última columna |
+| `ctrl`+flecha | hasta el extremo en esa dirección: en la tabla `ctrl+↑↓` primera y última fila y `ctrl+←→` primera y última columna; en el registro, al revés (`ctrl+←→` primer y último registro); en las listas, primero y último |
+| `/` | en tablas: buscar tabla; en datos: filtrar |
+| `o` · `p` · `K` `J` | orden de la lista · fijar · mover (orden propio) |
+| `Enter` / `e` | editar la celda (en una fila nueva, avanza como formulario) |
+| `n` · `N` · `d` · `u` | fila nueva · copia de esta · marcar para borrar · deshacer |
+| `ctrl+s` | revisar y guardar los cambios |
+| `f` / `F` · `x` | filtrar o excluir el valor de la celda · quitar filtro |
+| `s` | ordenar por la columna (ascendente, descendente, sin orden) |
+| `space` | ficha del registro al lado |
+| `v` | vista de registro (un registro a la vez; `←→` filas, `↑↓` columnas) ⇄ tabla |
+| `>` / `<` | seguir la relación de la celda (abre la otra tabla filtrada en otra pestaña) y volver a la de origen |
+| `c` / `C` | copiar la celda (o las columnas elegidas de la fila, con encabezado y separadas por tabuladores) / la fila completa |
+| `shift+←→` · `m` | elegir columnas para copiar (en el registro, `shift+↑↓`) · elegir o soltar la del cursor; `esc` quita la selección |
+| `+` `-` `=` | ancho de la columna |
+| `esc` | volver un nivel (barra › datos › tablas › conexiones) |
+| `?` | ayuda |
+
+Con el ratón: clic elige tabla, celda, pestaña o campo; doble clic abre o
+edita; `ctrl`+clic en una llave foránea (en la rejilla, el registro o la
+pestaña de columnas) o en una relación abre en otra pestaña la tabla a la que
+apunta; `ctrl`+clic o clic medio en la lista de tablas la abre en otra
+pestaña; en la franja de pestañas, clic cambia, clic medio o `×` cierra y `+`
+(o doble clic en lo vacío) abre una nueva; `shift`+clic (o `alt`+clic, si la
+terminal usa `shift`+clic para seleccionar texto) elige o suelta la columna
+para copiar; clic en
+el nombre de una columna ordena; la rueda desplaza (con
+`shift`, de lado); arrastrar el separador cambia el ancho del panel de tablas
+y, en orden personalizado, arrastrar una tabla la mueve. Lo que se acomoda
+(orden, fijadas, ancho, uso de cada tabla, tabla o registro) y el espacio
+de trabajo guardado van en `prefs.toml`, en la carpeta de estado.

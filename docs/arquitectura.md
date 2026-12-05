@@ -31,7 +31,8 @@ hablan con interfaces**, nunca con un motor concreto.
 | `internal/tui/fx` | Piezas comunes de movimiento y composición: lienzo de celdas, curvas de suavizado, horizonte de marca, superposición de ventanas. |
 | `internal/tui/splash` | Pantalla de arranque animada («amanecer»). |
 | `internal/tui/home` | Pantalla principal: árbol de conexiones (leído y guardado en `connections.toml`), conexiones vivas con sus bases y tablas, detalle y ventanas para agregar, mover y quitar. |
-| `internal/config` | Rutas XDG; lee y guarda `connections.toml` (carpetas, grupos, conexiones) de forma atómica; historial de uso; origen de contraseñas; detección de conexiones en `.env`. |
+| `internal/tui/dbview` | Vista de base: pestañas de trabajo (cada una, una tabla con su filtro y posición) con espacio de trabajo que se guarda al salir, lista de tablas ordenable (uso, recientes, frecuentes, a-z, propio; fijadas), rejilla de datos editable con cambios pendientes (compartidos por las pestañas de la misma tabla) y columnas elegidas para copiar, estructura (columnas, índices, relaciones, DDL, info) y barra de consulta. Lee y escribe solo a través de su interfaz `Source`; por ahora la implementa una base de ejemplo en memoria. |
+| `internal/config` | Rutas XDG; lee y guarda `connections.toml` (carpetas, grupos, conexiones) de forma atómica; historial de uso; preferencias de la interfaz (`prefs.toml`: orden y uso de tablas, espacio de trabajo de cada base); origen de contraseñas; detección de conexiones en `.env`. |
 | `internal/config/envfile` | Lector de archivos `.env` (comillas, multilínea, `${VAR}`); solo lee. |
 | `internal/session` | Motor de sesiones: resuelve lo que se pide abrir (nombre, URL o archivo), obtiene la contraseña sin guardarla, abre con el adaptador, explica los errores y mantiene las conexiones abiertas. CLI y TUI conectan solo por aquí. |
 | `internal/dsn` | Convierte URL o ruta de archivo en `driver.ConnConfig`. Solo consulta el registro. |

@@ -90,6 +90,10 @@ type Model struct {
 	toast toast
 	quit  bool
 
+	openReq   *OpenRequest    // base que se pidió abrir (la recoge quien orquesta)
+	openAfter map[string]bool // conexiones pedidas con Enter: al conectar se abre su base
+	last      click           // último clic (doble clic)
+
 	open  map[string]bool      // abierto/cerrado por ID, entre reconstrucciones
 	added map[string]time.Time // brillo de lo recién agregado, por ID
 	conns map[string]*connState
@@ -110,6 +114,7 @@ func New(th theme.Theme, version string, o Options) *Model {
 		th: th, version: version, now: time.Now(),
 		store: o.Store, mgr: o.Sessions, timeout: o.Timeout,
 		open: map[string]bool{}, added: map[string]time.Time{}, conns: map[string]*connState{},
+		openAfter: map[string]bool{},
 	}
 	m.reload()
 	return m
@@ -460,7 +465,8 @@ func (m *Model) updateTree(k tea.KeyPressMsg) tea.Cmd {
 	return nil
 }
 
-// activate es Enter: conecta, abre o cierra según lo seleccionado.
+// activate es Enter: conecta, abre la base (vista de base) o abre y cierra
+// carpetas y grupos según lo seleccionado.
 func (m *Model) activate(n *Node) tea.Cmd {
 	switch {
 	case n == nil:
@@ -468,11 +474,15 @@ func (m *Model) activate(n *Node) tea.Cmd {
 	case n.Kind == KindConn:
 		st := m.state(n.Name)
 		if st.status == statusConnected {
-			return m.toggle(n)
+			return m.openConn(n)
 		}
+		m.openAfter[n.Name] = true
 		return m.connect(n.Name)
+	case n.Kind == KindDatabase:
+		m.requestOpen(n.ConnName, n.Database, "")
+		return nil
 	case n.Kind == KindTable:
-		m.notify("La vista de datos de "+n.Name+" llega en la siguiente fase", toastInfo)
+		m.requestOpen(n.ConnName, n.Database, n.Name)
 		return nil
 	}
 	return m.toggle(n)

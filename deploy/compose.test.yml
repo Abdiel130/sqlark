@@ -23,6 +23,8 @@ services:
       MARIADB_DATABASE: sqlark
     ports: ["127.0.0.1:13307:3306"]
     tmpfs: [/var/lib/mysql]
+    # Base extra con datos de ejemplo para probar el modo producción.
+    volumes: ["./mariadb-init:/docker-entrypoint-initdb.d:ro"]
     healthcheck:
       test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
       interval: 3s

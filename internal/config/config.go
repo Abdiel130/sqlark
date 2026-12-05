@@ -83,6 +83,10 @@ type Connection struct {
 	Path     string            `toml:"path,omitempty"`
 	Params   map[string]string `toml:"params,omitempty"`
 	ReadOnly bool              `toml:"read_only,omitempty"`
+	// Production marca una base de producción: se puede editar, pero antes
+	// de guardar se revisan y confirman los cambios. Solo lectura manda
+	// sobre ella.
+	Production bool `toml:"production,omitempty"`
 	// PasswordEnv es el nombre de la variable de entorno con la contraseña.
 	PasswordEnv string `toml:"password_env,omitempty"`
 	// PasswordCmd es un comando cuya salida es la contraseña (p. ej. `pass show db/prod`).
@@ -100,6 +104,10 @@ type Connection struct {
 	EnvFile string  `toml:"env_file,omitempty"`
 	Env     EnvVars `toml:"env,omitempty"`
 }
+
+// IsProduction dice si la conexión trabaja en modo producción (editable con
+// confirmación). Una conexión de solo lectura nunca lo está.
+func (c Connection) IsProduction() bool { return c.Production && !c.ReadOnly }
 
 // EnvVars dice qué variable del .env da cada dato de la conexión.
 type EnvVars struct {

@@ -135,3 +135,93 @@ func TestEditarConexion(t *testing.T) {
 		t.Error("la conexión editada conserva su lugar")
 	}
 }
+
+func TestPreferenciasDeTablas(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "estado", "prefs.toml")
+	s := config.NewFilePrefs(path)
+	p, err := s.LoadPrefs()
+	if err != nil || len(p.Bases) != 0 {
+		t.Fatalf("sin archivo, preferencias vacías: %v", err)
+	}
+	b := p.Base("plazas/plazas")
+	if b.Sort != config.SortSmart {
+		t.Errorf("el orden por omisión es el inteligente: %q", b.Sort)
+	}
+	at := time.Date(2026, 12, 4, 10, 0, 0, 0, time.UTC)
+	b.Use("pagos", at)
+	b.Use("pagos", at.Add(time.Hour))
+	if !b.TogglePin("huespedes") || b.TogglePin("huespedes") || b.IsPinned("huespedes") {
+		t.Error("fijar y soltar")
+	}
+	b.TogglePin("reservaciones")
+	b.Sort, b.Custom = config.SortCustom, []string{"pagos", "reservaciones"}
+	p.SidebarWidth = 31
+	if err := s.SavePrefs(p); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.LoadPrefs()
+	if err != nil {
+		t.Fatal(err)
+	}
+	gb := got.Base("plazas/plazas")
+	if gb.Sort != config.SortCustom || gb.Usage["pagos"].Count != 2 || !gb.Usage["pagos"].Last.Equal(at.Add(time.Hour)) ||
+		!gb.IsPinned("reservaciones") || len(gb.Custom) != 2 || got.SidebarWidth != 31 {
+		t.Errorf("se guarda y se lee igual: %+v %+v", got, gb)
+	}
+	// Un archivo dañado no impide abrir: se empieza de cero.
+	if err := os.WriteFile(path, []byte("esto [no es toml"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if p, err := s.LoadPrefs(); err != nil || len(p.Bases) != 0 {
+		t.Errorf("archivo dañado: %v %+v", err, p)
+	}
+	// Un modo desconocido vuelve al inteligente.
+	p = &config.Prefs{Bases: map[string]*config.BasePrefs{"x/y": {Sort: "raro"}}}
+	if p.Base("x/y").Sort != config.SortSmart {
+		t.Error("modo desconocido")
+	}
+}
+
+func TestEspacioDeTrabajoSeGuardaYSeLee(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "prefs.toml")
+	s := config.NewFilePrefs(path)
+	p, _ := s.LoadPrefs()
+	at := time.Date(2026, 12, 4, 18, 30, 0, 0, time.UTC)
+	p.Base("plazas/plazas").Space = &config.Space{
+		Saved: at, Active: 1, Focus: "datos", History: []string{"estado = 'cerrada'"},
+		Tabs: []config.SpaceTab{
+			{Table: "reservaciones", Pane: "datos", Where: "estado = 'cerrada'", Order: "total desc", Limit: 50,
+				Row: 12, RowOff: 4, Col: "total", Record: true, Widths: map[string]int{"notas": 8},
+				Selected: []string{"folio", "total"}, Lists: map[string]int{"columnas": 3}},
+			{Table: "huespedes", Where: "id = 17", Opener: 1},
+			{},
+		},
+	}
+	if err := s.SavePrefs(p); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.LoadPrefs()
+	if err != nil {
+		t.Fatal(err)
+	}
+	sp := got.Base("plazas/plazas").Space
+	if sp == nil || !sp.Saved.Equal(at) || sp.Active != 1 || len(sp.Tabs) != 3 || sp.History[0] != "estado = 'cerrada'" {
+		t.Fatalf("el espacio se lee igual: %+v", sp)
+	}
+	t0 := sp.Tabs[0]
+	if t0.Where != "estado = 'cerrada'" || t0.Limit != 50 || t0.Row != 12 || t0.Col != "total" || !t0.Record ||
+		t0.Widths["notas"] != 8 || len(t0.Selected) != 2 || t0.Lists["columnas"] != 3 {
+		t.Errorf("la pestaña conserva filtro, posición y ajustes: %+v", t0)
+	}
+	if sp.Tabs[1].Opener != 1 || sp.Tabs[2].Table != "" {
+		t.Errorf("pestaña abierta desde otra y pestaña vacía: %+v", sp.Tabs[1:])
+	}
+	// Sin espacio, no queda nada en el archivo.
+	got.Base("plazas/plazas").Space = nil
+	if err := s.SavePrefs(got); err != nil {
+		t.Fatal(err)
+	}
+	if again, _ := s.LoadPrefs(); again.Base("plazas/plazas").Space != nil {
+		t.Error("al no guardar el espacio, se borra")
+	}
+}

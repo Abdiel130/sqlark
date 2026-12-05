@@ -40,7 +40,7 @@ const (
 	fFile
 	fPwMode
 	fPwValue
-	fReadOnly
+	fMode
 	fGroup
 )
 
@@ -53,6 +53,33 @@ const (
 
 var pwModes = []string{"Pedir al conectar", "Variable de entorno", "Comando"}
 
+// Modos de trabajo de la conexión.
+const (
+	modeWrite      = iota // lectura y escritura: ctrl+s guarda directo
+	modeProduction        // se edita, pero cada guardado se revisa y confirma
+	modeReadOnly          // no se escribe en la base
+)
+
+var connModes = []string{"Lectura y escritura", "Producción", "Solo lectura"}
+
+// connModeHelp explica cada modo bajo el selector.
+var connModeHelp = []string{
+	"Se edita libremente: ctrl+s guarda sin preguntar.",
+	"Se edita, pero ctrl+s muestra los cambios y pide confirmarlos.",
+	"Impide escribir en la base.",
+}
+
+// modeOf es el modo de una conexión guardada.
+func modeOf(c config.Connection) int {
+	switch {
+	case c.ReadOnly:
+		return modeReadOnly
+	case c.Production:
+		return modeProduction
+	}
+	return modeWrite
+}
+
 // defaultHost es el servidor cuando no se escribe ninguno.
 const defaultHost = "127.0.0.1"
 
@@ -64,7 +91,7 @@ type connForm struct {
 
 	name, host, port, user, database, file, pwValue field
 	pwMode                                          int
-	readOnly                                        bool
+	mode                                            int // modeWrite, modeProduction o modeReadOnly
 	group                                           int // índice en los grupos (0 = sin grupo)
 
 	focus int // índice en fields()
@@ -143,7 +170,7 @@ func newEditForm(m *Model, c config.Connection) *connForm {
 	f := newConnForm(m)
 	f.editing, f.orig, f.fromEnv = c.Name, c, c.FromEnv()
 	f.name.value = c.Name
-	f.readOnly = c.ReadOnly
+	f.mode = modeOf(c)
 	f.group = 0
 	for i, g := range m.ws.Groups {
 		if g.Name == c.Group {
@@ -192,7 +219,7 @@ func (f *connForm) pwPlaceholder() {
 // fields son los campos visibles, en orden, según el motor y la contraseña.
 func (f *connForm) fields() []int {
 	if f.fromEnv {
-		return []int{fName, fReadOnly, fGroup}
+		return []int{fName, fMode, fGroup}
 	}
 	out := []int{fName, fEngine}
 	if f.info().FileBased() {
@@ -203,7 +230,7 @@ func (f *connForm) fields() []int {
 			out = append(out, fPwValue)
 		}
 	}
-	return append(out, fReadOnly, fGroup)
+	return append(out, fMode, fGroup)
 }
 
 func (f *connForm) cur() int {
@@ -289,8 +316,9 @@ func (f *connForm) update(m *Model, k tea.KeyPressMsg) (bool, tea.Cmd) {
 			n := len(m.ws.Groups) + 1
 			f.group = (f.group + d + n) % n
 			return false, nil
-		case fReadOnly:
-			f.readOnly = !f.readOnly
+		case fMode:
+			n := len(connModes)
+			f.mode = (f.mode + d + n) % n
 			return false, nil
 		}
 		if k.String() != "space" {
@@ -314,10 +342,11 @@ func (f *connForm) update(m *Model, k tea.KeyPressMsg) (bool, tea.Cmd) {
 // llevar ahí el cursor.
 func (f *connForm) build(m *Model, forSave bool) (config.Connection, int, error) {
 	info := f.info()
-	c := config.Connection{Name: strings.TrimSpace(f.name.value), Driver: info.Name, ReadOnly: f.readOnly}
+	ro, prod := f.mode == modeReadOnly, f.mode == modeProduction
+	c := config.Connection{Name: strings.TrimSpace(f.name.value), Driver: info.Name, ReadOnly: ro, Production: prod}
 	if f.fromEnv {
 		c = f.orig
-		c.Name, c.ReadOnly, c.Group = strings.TrimSpace(f.name.value), f.readOnly, ""
+		c.Name, c.ReadOnly, c.Production, c.Group = strings.TrimSpace(f.name.value), ro, prod, ""
 	} else if f.editing != "" && f.orig.Driver == info.Name {
 		c.Params = f.orig.Params // parámetros escritos a mano (tls…)
 	}
@@ -541,16 +570,21 @@ func (f *connForm) view(m *Model) (string, []string, int) {
 		}
 		body = append(body, "")
 	}
-	box := theme.Fg(t.P.Faint).Render(theme.GlyphBoxOff)
-	if f.readOnly {
-		box = t.Accent.Render(theme.GlyphBoxOn)
+	modeCol := t.P.Text
+	switch f.mode {
+	case modeProduction:
+		modeCol = t.P.Red
+	case modeReadOnly:
+		modeCol = t.P.Gold
 	}
 	group := "Sin grupo"
 	if f.group > 0 && f.group <= len(m.ws.Groups) {
 		group = m.ws.Groups[f.group-1].Name
 	}
 	body = append(body,
-		box+" "+label(fReadOnly, "Solo lectura")+t.Faint.Render("  impide escribir en la base"),
+		label(fMode, "Modo")+"      "+choice(fMode, connModes[f.mode], modeCol),
+		t.Faint.Render(connModeHelp[f.mode]),
+		"",
 		label(fGroup, "Grupo")+"     "+choice(fGroup, group, t.P.Text))
 
 	switch {
@@ -571,10 +605,8 @@ func (f *connForm) view(m *Model) (string, []string, int) {
 
 func (f *connForm) hints(m *Model) string {
 	switch f.cur() {
-	case fEngine, fPwMode, fGroup:
+	case fEngine, fPwMode, fGroup, fMode:
 		return m.th.Hints("←→", "elegir", "tab", "siguiente", "ctrl+t", "probar", "ctrl+s", "guardar", "esc", "cancelar")
-	case fReadOnly:
-		return m.th.Hints("space", "marcar", "tab", "siguiente", "ctrl+t", "probar", "ctrl+s", "guardar", "esc", "cancelar")
 	}
 	return m.th.Hints("tab", "siguiente", "ctrl+t", "probar", "ctrl+s", "guardar", "esc", "cancelar")
 }

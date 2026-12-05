@@ -33,6 +33,21 @@ const (
 	GlyphTable     = "≡"
 	GlyphView      = "≈"
 	GlyphError     = "×"
+
+	// Vista de base.
+	GlyphPin     = "◆" // tabla fijada
+	GlyphAsc     = "↑" // orden ascendente
+	GlyphDesc    = "↓" // orden descendente
+	GlyphAdded   = "+" // fila nueva sin guardar
+	GlyphRemoved = "−" // fila marcada para borrar
+	GlyphEdited  = "•" // fila o tabla con cambios sin guardar
+	GlyphLink    = "→" // llave foránea: apunta a otra tabla
+	GlyphLinkIn  = "←" // otra tabla apunta a esta
+	GlyphBack    = "‹" // hay más a la izquierda / volver
+	GlyphMore    = "…" // texto recortado
+	GlyphSkel    = "━" // esqueleto mientras carga
+	GlyphNew     = "+" // abrir una pestaña nueva
+	GlyphClose   = "×" // cerrar la pestaña
 )
 
 // glyphSpin son los cuadros del indicador de espera: el sol que gira
@@ -59,6 +74,7 @@ type Theme struct {
 	Key, KeyLabel               lipgloss.Style
 	Selected                    lipgloss.Style
 	Success, Warn, Danger, Info lipgloss.Style
+	Null                        lipgloss.Style // NULL en los datos
 }
 
 // New construye el tema a partir de una paleta.
@@ -80,6 +96,7 @@ func New(p Palette) Theme {
 		Warn:     s().Foreground(p.Gold),
 		Danger:   s().Foreground(p.Red),
 		Info:     s().Foreground(p.Sky),
+		Null:     s().Foreground(p.Faint).Italic(true),
 	}
 }
 
