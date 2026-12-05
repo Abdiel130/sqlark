@@ -120,7 +120,11 @@ type Model struct {
 
 	edit  *editor
 	modal modal
-	toast toast
+
+	// La consola SQL: consoleOn la muestra en el panel principal.
+	console   *console
+	consoleOn bool
+	toast     toast
 
 	drag      drag
 	lastClick click
@@ -202,6 +206,9 @@ func (m *Model) Animating() bool {
 	case m.side.glow != "" && m.now.Sub(m.side.glowAt) < glowDur:
 		return true
 	case m.tabsGlowing():
+		return true
+	}
+	if c := m.console; m.consoleOn && c != nil && (c.running || c.output() != nil && c.output().sheet != nil && c.output().sheet.loading) {
 		return true
 	}
 	if v := m.view(); v != nil && (v.loading || v.schema == nil && v.schemaErr == nil || v.applying || m.now.Sub(v.recAt) < recFade) {
@@ -304,6 +311,7 @@ type (
 )
 
 func (m *Model) loadTables() tea.Cmd {
+	m.console.release()
 	src := m.o.Source
 	m.loadingT = true
 	return func() tea.Msg {
@@ -325,6 +333,7 @@ func (m *Model) load(name string) tea.Cmd {
 
 // query pide filas con el filtro aplicado. more pide la página siguiente.
 func (m *Model) query(v *tableView, more bool) tea.Cmd {
+	m.console.release()
 	v.gen++
 	v.loading, v.since, v.more, v.stale = true, m.now, more, false
 	if !more {
@@ -335,7 +344,10 @@ func (m *Model) query(v *tableView, more bool) tea.Cmd {
 	if more && v.res != nil {
 		q.Offset = len(v.res.Rows)
 		if v.toEnd {
-			q.Limit = min(v.res.Total-q.Offset, maxJump)
+			q.Limit = maxJump
+			if v.res.Total >= 0 && !v.res.Capped {
+				q.Limit = min(max(v.res.Total-q.Offset, 1), maxJump)
+			}
 		}
 	}
 	needSchema := v.schema == nil
@@ -362,6 +374,10 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 	case tea.KeyPressMsg:
 		cmd = m.key(msg)
 	case tea.PasteMsg:
+		if m.consoleOn && m.focus == focusMain && m.modal == nil && !m.console.onResults {
+			m.console.ta.insert(msg.Content)
+			break
+		}
 		cmd = m.paste(msg.Content)
 	case tea.MouseMsg:
 		cmd = m.mouse(msg)
@@ -370,11 +386,17 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 	case loadedMsg:
 		cmd = m.onLoaded(msg)
 	case previewMsg:
-		if msg.gen == m.pgen && m.table != "" {
+		if msg.gen == m.pgen && m.table != "" && !m.consoleOn {
 			cmd = m.load(m.table)
 		}
 	case appliedMsg:
 		cmd = m.onApplied(msg)
+	case consoleMsg:
+		cmd = m.onConsole(msg)
+	case sqlPreviewMsg:
+		cmd = m.onPreview(msg)
+	case sheetMsg:
+		msg.s.onMore(msg)
 	}
 	m.clamp()
 	return cmd
@@ -436,11 +458,18 @@ func (m *Model) onLoaded(msg loadedMsg) tea.Cmd {
 	}
 	if msg.more && v.res != nil {
 		v.res.Rows = append(v.res.Rows, msg.res.Rows...)
-		v.res.Total, v.res.Elapsed = msg.res.Total, msg.res.Elapsed
+		v.res.More, v.res.Elapsed = msg.res.More, msg.res.Elapsed
+		if msg.res.Total >= 0 {
+			v.res.Total, v.res.Capped = msg.res.Total, msg.res.Capped
+		}
+		if !v.res.More && (v.res.Capped || v.res.Total < len(v.res.Rows)) {
+			// Ya se leyó todo: el total exacto son las filas leídas.
+			v.res.Total, v.res.Capped = len(v.res.Rows), false
+		}
 		if v.toEnd {
 			v.toEnd = false
 			v.row, v.recAt = v.rowCount()-1, m.now
-			if len(v.res.Rows) < v.res.Total {
+			if v.res.More {
 				m.notify("Hay más de "+grouped(maxJump)+" filas: filtra u ordena al revés para ver las últimas", toastWarn)
 			}
 		}
@@ -466,8 +495,8 @@ func (m *Model) onApplied(msg appliedMsg) tea.Cmd {
 	}
 	v.pend.reset()
 	m.notify(plural(msg.n, "cambio guardado", "cambios guardados")+" en "+v.name, toastOK)
-	if t := m.tableInfo(v.name); t != nil && v.res != nil {
-		t.Rows += v.insertedDelta
+	if t := m.tableInfo(v.name); t != nil && v.res != nil && t.Rows >= 0 {
+		t.Rows = max(t.Rows+v.insertedDelta, 0)
 	}
 	v.insertedDelta = 0
 	// Todas las pestañas de la tabla vuelven a leer: la del frente ya, las
@@ -530,6 +559,7 @@ func (m *Model) show(name string, preview bool) tea.Cmd {
 	}
 	if !preview {
 		m.browsing = false
+		m.consoleOn = false
 	} else if !m.browsing {
 		m.browsing, m.before = true, m.table
 	}
@@ -654,6 +684,9 @@ func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 		}
 		return cmd
 	}
+	if m.consoleOn && m.focus == focusMain {
+		return m.consoleKey(k)
+	}
 	if m.focus == focusBar {
 		return m.barKey(k)
 	}
@@ -673,6 +706,8 @@ func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 	case "?":
 		m.modal = helpModal{}
 		return nil
+	case "ctrl+e":
+		return m.toggleConsole()
 	case "ctrl+s":
 		return m.review()
 	case "1", "2", "3", "4", "5", "6":

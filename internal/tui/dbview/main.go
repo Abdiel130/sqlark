@@ -14,6 +14,9 @@ import (
 // Datos, los cambios pendientes y la barra de consulta.
 func (m *Model) mainLines(g geom) []string {
 	w, h := g.main.w, g.main.h
+	if m.consoleOn {
+		return m.consoleLines(g.main)
+	}
 	out := make([]string, h)
 	v := m.view()
 	put := func(y int, s string) {
@@ -100,12 +103,12 @@ func (m *Model) titleLine(v *tableView, w int) string {
 	case v.schema == nil && v.schemaErr == nil:
 		stats = append(stats, t.Accent.Render(theme.Spin(m.now.Sub(v.since)))+" "+t.Muted.Render("abriendo"))
 	case v.res != nil:
-		rows := grouped(v.res.Total) + " filas"
-		if v.res.Total == 1 {
+		rows := v.totalText() + " filas"
+		if v.res.Total == 1 && !v.res.More {
 			rows = "1 fila"
 		}
-		if v.where != "" && info != nil {
-			rows = grouped(v.res.Total) + " de " + grouped(info.Rows) + " filas"
+		if v.where != "" && info != nil && info.Rows >= 0 {
+			rows = v.totalText() + " de " + grouped(info.Rows) + " filas"
 		}
 		if v.loading {
 			rows = t.Accent.Render(theme.Spin(m.now.Sub(v.since))) + " " + t.Muted.Render(rows)

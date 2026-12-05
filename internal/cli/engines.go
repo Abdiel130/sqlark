@@ -5,6 +5,7 @@ package cli
 
 import (
 	"github.com/Abdiel130/sqlark/internal/config"
+	"github.com/Abdiel130/sqlark/internal/data"
 	"github.com/Abdiel130/sqlark/internal/driver"
 	"github.com/Abdiel130/sqlark/internal/dsn"
 	"github.com/Abdiel130/sqlark/internal/session"
@@ -28,6 +29,7 @@ var engines = []engine{
 	{"cli", "motor de comandos (sqlark ping, ls, drivers, conn, version)", EngineVersion},
 	{"config", "conexiones guardadas (connections.toml) y origen de contraseñas", config.EngineVersion},
 	{"dsn", "interpretación de URLs y rutas de archivo", dsn.EngineVersion},
+	{"data", "motor de datos: páginas, guardado en transacción, SQL libre y vista previa", data.EngineVersion},
 	{"session", "sesiones: abrir, reutilizar y cerrar conexiones; contraseñas y errores", session.EngineVersion},
 	{"theme", "identidad visual: paleta Alba, estilos, glifos y color de cada motor", theme.EngineVersion},
 	{"tui", "interfaz interactiva: arranque animado y pantalla de conexiones", tui.EngineVersion},

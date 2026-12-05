@@ -23,6 +23,9 @@ type OpenRequest struct {
 	ReadOnly              bool
 	// Production pide revisar y confirmar los cambios antes de guardarlos.
 	Production bool
+	// Live es la conexión abierta e Info, su motor (nil si no hay sesión).
+	Live driver.Conn
+	Info driver.Info
 	// Y es la fila de la pantalla desde donde se abre (la del cursor) y
 	// Anchor, dónde brilla el horizonte (0..1 del ancho).
 	Y      int
@@ -67,6 +70,7 @@ func (m *Model) requestOpen(conn, db, table string) {
 		srv := st.sess.Server
 		r.Engine = srv.Flavor
 		r.Server = srv.Flavor + " " + srv.Version
+		r.Live, r.Info = st.sess.Conn, st.sess.Info()
 	}
 	m.openReq = &r
 }

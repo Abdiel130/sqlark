@@ -88,6 +88,11 @@ const (
 type TableInfo struct {
 	Name string
 	Kind TableKind
+	// Rows es la cantidad aproximada de filas, cuando el motor la conoce
+	// sin contarlas (RowsKnown).
+	Rows      int64
+	RowsKnown bool
+	Comment   string
 }
 
 // ConnConfig es la configuración de una conexión, independiente del motor.
