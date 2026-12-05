@@ -10,6 +10,8 @@ import (
 	"strings"
 	"time"
 
+	"charm.land/lipgloss/v2"
+
 	"github.com/Abdiel130/sqlark/internal/config"
 )
 
@@ -72,6 +74,17 @@ type tableView struct {
 	// restore es lo que falta aplicar de un espacio guardado cuando llegue
 	// la estructura (columnas por nombre).
 	restore *config.SpaceTab
+
+	// paint colorea una celda a su manera (vista previa: antes y después).
+	// Devuelve false para dejar el color normal.
+	paint func(row, col int, val Value) (lipgloss.Style, bool)
+
+	// sheet: no es una tabla sino el resultado de una consulta (consola o
+	// vista previa); el foco lo decide su dueño (focused) y empty es lo que
+	// se dice si no hay filas.
+	sheet   bool
+	focused bool
+	empty   string
 }
 
 func newTableView(name string) *tableView {
@@ -258,6 +271,23 @@ func (v *tableView) keyOf(vals []Value) string {
 	return b.String()
 }
 
+// totalText escribe cuántas filas cumplen el filtro: 1 234, «100 000+» si se
+// dejó de contar, o lo leído con «+» si no se contaron.
+func (v *tableView) totalText() string {
+	if v.res == nil {
+		return "0"
+	}
+	switch {
+	case v.res.Total < 0 && v.res.More:
+		return grouped(len(v.res.Rows)) + "+"
+	case v.res.Total < 0:
+		return grouped(len(v.res.Rows))
+	case v.res.Capped:
+		return grouped(v.res.Total) + "+"
+	}
+	return grouped(v.res.Total)
+}
+
 // --- Anchos ------------------------------------------------------------------
 
 // measure calcula el ancho natural de cada columna con su nombre, su tipo y
@@ -411,11 +441,11 @@ func (v *tableView) insert(from []Value) {
 	r := &newRow{vals: make([]Value, len(cols)), set: make([]bool, len(cols))}
 	for i, c := range cols {
 		switch {
-		case from != nil && !c.Auto && !c.Unique && !c.Primary:
+		case from != nil && !c.auto() && !c.Unique && !c.Primary && c.locked() == "":
 			r.vals[i], r.set[i] = from[i], true
 		case c.HasDef:
 			r.vals[i] = V(c.Default)
-		case c.Auto:
+		case c.auto():
 			r.vals[i] = V("auto")
 		default:
 			r.vals[i] = Null

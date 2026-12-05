@@ -4,6 +4,8 @@
 package tui
 
 import (
+	"context"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -12,6 +14,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/Abdiel130/sqlark/internal/config"
+	"github.com/Abdiel130/sqlark/internal/driver"
 	_ "github.com/Abdiel130/sqlark/internal/drivers/all"
 	"github.com/Abdiel130/sqlark/internal/tui/home"
 )
@@ -87,6 +90,23 @@ func TestAbrirUnaBaseYVolver(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// La vista abre la base real: se le pone una tabla al SQLite de la
+	// demostración.
+	path := filepath.Join(root, "datos/inventario.sqlite")
+	d, err := driver.ByPath(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	conn, err := driver.Open(context.Background(), d, driver.ConnConfig{Path: path})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = conn.(driver.Querier).Exec(context.Background(), driver.Statement{
+		SQL: "CREATE TABLE productos (id INTEGER PRIMARY KEY, nombre TEXT); INSERT INTO productos (nombre) VALUES ('taladro')"})
+	_ = conn.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
 	m := newModel(Options{Version: "0.0.0", NoSplash: true, Store: config.NewMemoryStore(f)})
 	t.Cleanup(func() { _ = m.home.Close() })
 	m.Init()
@@ -113,8 +133,9 @@ func TestAbrirUnaBaseYVolver(t *testing.T) {
 	if m.curtain != nil {
 		t.Fatal("la transición termina")
 	}
-	if !strings.Contains(ansi.Strip(m.View().Content), "datos de ejemplo") {
-		t.Error("se ve la vista de base")
+	if v := ansi.Strip(m.View().Content); !strings.Contains(v, "productos") || !strings.Contains(v, "taladro") ||
+		strings.Contains(v, "datos de ejemplo") {
+		t.Errorf("se ve la vista de base con los datos reales:\n%s", v)
 	}
 	m.Update(tea.KeyPressMsg{Code: 'q', Text: "q"})
 	if m.db == nil || !strings.Contains(ansi.Strip(m.View().Content), "¿Guardar el espacio de trabajo?") {

@@ -46,6 +46,22 @@ func ListTables(ctx context.Context, c Conn, driverName, database string) ([]Tab
 	return nil, Unsupported(driverName, CapTables)
 }
 
+// Describe llama a Describer si la conexión lo implementa.
+func Describe(ctx context.Context, c Conn, driverName, database, table string) (*TableSchema, error) {
+	if d, ok := c.(Describer); ok {
+		return d.Describe(ctx, database, table)
+	}
+	return nil, Unsupported(driverName, CapSchema)
+}
+
+// QuerierOf devuelve el Querier de la conexión, o ErrUnsupported.
+func QuerierOf(c Conn, driverName string) (Querier, error) {
+	if q, ok := c.(Querier); ok {
+		return q, nil
+	}
+	return nil, Unsupported(driverName, CapQuery)
+}
+
 // DefaultTimeout es el tiempo para conectar cuando ni la configuración ni el
 // contexto indican otro.
 const DefaultTimeout = 10 * time.Second

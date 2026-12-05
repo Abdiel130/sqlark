@@ -135,6 +135,10 @@ func (m *Model) clamp() {
 	}
 	s.off = max(min(s.off, len(s.rows)-lh), 0)
 
+	if m.consoleOn && g.main.w > 0 {
+		m.clampConsole(g)
+		return
+	}
 	v := m.view()
 	if v == nil || v.schema == nil {
 		return
@@ -313,6 +317,14 @@ func (m *Model) footerHints() []string {
 		return h
 	case m.modal != nil:
 		return nil
+	case m.consoleOn && m.focus == focusMain && m.console.onResults:
+		return []string{"↑↓←→", "mover", "c", "copiar", "C", "fila", "[ ]", "otro resultado", "esc", "editor", "ctrl+e", "cerrar consola"}
+	case m.consoleOn && m.focus == focusMain:
+		h := []string{"ctrl+r", "ejecutar", "f5", "todo", "ctrl+p", "vista previa"}
+		if len(m.console.out) > 0 {
+			h = append(h, "esc", "resultados")
+		}
+		return append(h, "shift+tab", "tablas", "ctrl+e", "cerrar consola")
 	case m.focus == focusBar:
 		return []string{theme.GlyphEnter, "aplicar", "tab", "completar/siguiente", "↑↓", "historial", "esc", "cancelar"}
 	case m.focus == focusTables && m.side.searching:
@@ -320,7 +332,7 @@ func (m *Model) footerHints() []string {
 	case m.focus == focusTables:
 		return []string{theme.GlyphEnter, "abrir", "ctrl+" + theme.GlyphEnter, "en otra pestaña", "/", "buscar", "o", "orden", "p", "fijar", "K J", "mover", "tab", "datos", "ctrl+t", "pestaña nueva"}
 	case v == nil:
-		return []string{"tab", "tablas", "ctrl+t", "pestaña nueva"}
+		return []string{"tab", "tablas", "ctrl+t", "pestaña nueva", "ctrl+e", "consola SQL"}
 	case m.tab == tabData:
 		var h []string
 		if v.pend.count() > 0 {

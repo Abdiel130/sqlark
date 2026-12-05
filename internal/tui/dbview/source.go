@@ -7,25 +7,50 @@ import (
 	"context"
 	"strings"
 	"time"
+
+	"github.com/Abdiel130/sqlark/internal/data"
+	"github.com/Abdiel130/sqlark/internal/driver"
 )
 
 // Source es de donde la vista lee y a donde escribe. La vista nunca arma
 // consultas de un motor: pide tablas, estructura y filas con un filtro y un
-// orden en texto, y entrega los cambios como una lista. Por ahora la
-// implementa la demostración (datos de ejemplo en memoria); el motor real la
-// implementará sobre internal/driver.
+// orden en texto, y entrega los cambios como una lista. La implementan la
+// base real (LiveSource, sobre el motor de datos) y la demostración en
+// memoria (DemoSource).
 type Source interface {
 	Tables(ctx context.Context) ([]Table, error)
 	Describe(ctx context.Context, table string) (*Schema, error)
 	Query(ctx context.Context, q Query) (*Result, error)
 	Apply(ctx context.Context, table string, changes []Change) error
+	// Ident escribe un nombre de columna para el filtro o el orden (con
+	// comillas solo si hacen falta); Literal, un texto literal.
+	Ident(name string) string
+	Literal(s string) string
+}
+
+// SQLRunner ejecuta SQL escrito por el usuario y previsualiza escrituras.
+// Lo implementa el motor de datos (*data.DB).
+type SQLRunner interface {
+	Syntax() driver.Syntax
+	Split(script string) []data.Statement
+	Check(st data.Statement) error
+	Run(ctx context.Context, st data.Statement) (*data.Result, error)
+	RunAll(ctx context.Context, stmts []data.Statement, maxRows int) ([]*data.Result, error)
+	Preview(ctx context.Context, st data.Statement) *data.Preview
+}
+
+var _ SQLRunner = (*data.DB)(nil)
+
+// SQLSource es una fuente que además ejecuta SQL libre (la consola).
+type SQLSource interface {
+	SQL() SQLRunner
 }
 
 // Table es una tabla o vista de la base.
 type Table struct {
 	Name    string
 	View    bool
-	Rows    int // aproximado
+	Rows    int // aproximado (-1: no se sabe)
 	Comment string
 }
 
@@ -41,6 +66,8 @@ const (
 	KindBool
 	KindEnum
 	KindJSON
+	// KindBinary son bytes: se ven en hexadecimal y no se editan.
+	KindBinary
 )
 
 // Column describe una columna.
@@ -53,10 +80,27 @@ type Column struct {
 	HasDef   bool
 	Primary  bool
 	Unique   bool
-	Auto     bool // autoincremento o generada: no se escribe al insertar
-	Ref      *Ref // llave foránea
-	Enum     []string
-	Comment  string
+	Auto     bool // autoincremento: no se escribe al insertar
+	// Generated: la calcula la base; no se escribe nunca.
+	Generated bool
+	Ref       *Ref // llave foránea
+	Enum      []string
+	Comment   string
+}
+
+// auto indica que la base pone el valor al insertar (autoincremento o
+// calculada): en una fila nueva no se escribe.
+func (c Column) auto() bool { return c.Auto || c.Generated }
+
+// locked explica por qué la columna no se edita ("" si se puede).
+func (c Column) locked() string {
+	switch {
+	case c.Generated:
+		return c.Name + " la calcula la base"
+	case c.Kind == KindBinary:
+		return c.Name + " guarda bytes: no se edita como texto"
+	}
+	return ""
 }
 
 // Ref es el destino de una llave foránea.
@@ -124,11 +168,9 @@ type Query struct {
 	Offset int
 }
 
-// Value es un valor de una celda.
-type Value struct {
-	S    string
-	Null bool
-}
+// Value es un valor de una celda: el mismo del contrato de motores, así las
+// filas pasan de la base a la rejilla sin copiarse.
+type Value = driver.Value
 
 // Null es el valor NULL.
 var Null = Value{Null: true}
@@ -139,8 +181,14 @@ func V(s string) Value { return Value{S: s} }
 // Result son las filas de una consulta, en el orden de las columnas del
 // esquema.
 type Result struct {
-	Rows    [][]Value
-	Total   int // filas que cumplen el filtro (sin el límite)
+	Rows [][]Value
+	// Total son las filas que cumplen el filtro, sin el límite (-1: no se
+	// contaron; en una página siguiente, se conserva el anterior).
+	Total int
+	// Capped: Total es un mínimo (hay al menos esas filas).
+	Capped bool
+	// More: hay filas después de las que se trajeron.
+	More    bool
 	Elapsed time.Duration
 }
 

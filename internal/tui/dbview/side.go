@@ -598,7 +598,7 @@ func (m *Model) sideMeta(name string) string {
 	case m.base.Sort == config.SortFreq && u.Count > 0:
 		return t.Faint.Render("×" + itoa(u.Count))
 	}
-	if info := m.tableInfo(name); info != nil {
+	if info := m.tableInfo(name); info != nil && info.Rows >= 0 {
 		return t.Faint.Render(compact(info.Rows))
 	}
 	return ""

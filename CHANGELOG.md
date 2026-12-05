@@ -1,4 +1,4 @@
-# version=0.3.0
+# version=0.3.1
 
 # Changelog
 
@@ -8,6 +8,44 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/)
 y el proyecto usa [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [Unreleased]
+
+## [0.3.1] - 2026-12-05
+
+La vista de base ya trabaja con tus datos reales: lo que ves, filtras,
+ordenas y guardas sale de tu base y vuelve a ella. Abrir una tabla enorme es
+inmediato y no congela la computadora. Llega además una consola para
+escribir SQL, con una vista previa que te muestra qué filas cambiaría o
+borraría una sentencia antes de ejecutarla. En producción esa revisión es
+obligatoria.
+
+### Added
+- **Datos reales en la vista de base**: las tablas, sus filas y su
+  estructura (columnas, índices, relaciones, definición e información) se
+  leen de tu base. Los cambios que guardas van todos juntos en una sola
+  operación: si alguno no se puede aplicar, no se guarda ninguno
+  (tui 0.4.0, data 1.0.0, driver 2.1.0, adaptador mysql 1.2.0,
+  adaptador sqlite 1.2.0).
+- **Tablas grandes sin esperas**: la primera página aparece al momento y las
+  demás se cargan al bajar. El total de filas se cuenta aparte y, si pasa de
+  cien mil, se muestra como «100 000+» en lugar de hacerte esperar
+  (data 1.0.0, tui 0.4.0).
+- **Consola SQL**: escribes una o varias sentencias con colores y ejecutas
+  la del cursor o todas. Las consultas corren sin congelar la pantalla, se
+  pueden cancelar a medio camino y los resultados grandes llegan por partes.
+  Un guion completo se ejecuta como una sola operación: si una sentencia
+  falla, se deshace todo y sqlark te dice cuál fue (tui 0.4.0, data 1.0.0).
+- **Vista previa antes de escribir**: antes de ejecutar un cambio ves
+  cuántas filas tocaría y cuáles. En una actualización, cada columna
+  aparece antes y después; en un borrado, las filas que se irían, aunque
+  sean miles. Nada se escribe hasta que confirmas, y al terminar sqlark
+  compara lo que pasó con lo previsto (tui 0.4.0, data 1.0.0).
+- **Producción con doble seguro**: en una conexión de producción toda
+  escritura pasa por la vista previa. Lo que afecta una tabla entera, la
+  vacía o la elimina solo se ejecuta si escribes el nombre de la tabla
+  (tui 0.4.0, data 1.0.0).
+- **Columnas que no se tocan por error**: las columnas que calcula la base
+  y las que guardan datos binarios se muestran, pero no se pueden editar
+  (tui 0.4.0).
 
 ## [0.3.0] - 2026-12-04
 

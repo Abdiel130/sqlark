@@ -40,13 +40,15 @@ var (
 	ErrConfig = errors.New("configuración inválida")
 	// ErrClosed: la conexión ya se cerró.
 	ErrClosed = errors.New("la conexión está cerrada")
+	// ErrNoTable: la tabla o vista pedida no existe en la base.
+	ErrNoTable = errors.New("la tabla no existe")
 )
 
 // categories son las categorías que KindOf reconoce, de la más específica a
 // la más general (un error de TLS también suele ser de red).
 var categories = []error{
 	ErrNotImplemented, ErrUnsupported, ErrUnknownDriver, ErrCanceled, ErrTimeout,
-	ErrAuth, ErrNotFound, ErrTLS, ErrConfig, ErrClosed, ErrUnreachable,
+	ErrAuth, ErrNotFound, ErrNoTable, ErrTLS, ErrConfig, ErrClosed, ErrUnreachable,
 }
 
 // ConnError envuelve un error de conexión con su categoría (ErrAuth,

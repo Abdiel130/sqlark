@@ -46,12 +46,18 @@ const (
 	CapDatabases Capability = "databases"
 	// CapTables: la conexión implementa TableLister.
 	CapTables Capability = "tables"
+	// CapSchema: la conexión implementa Describer (columnas, índices,
+	// relaciones, definición e información de una tabla).
+	CapSchema Capability = "schema"
+	// CapQuery: la conexión implementa Querier (consultas por partes,
+	// escrituras y transacciones).
+	CapQuery Capability = "query"
 )
 
 // knownCapabilities lista las capacidades que la app entiende hoy.
 // Al agregar una capacidad nueva: declararla aquí, crear su interfaz y
 // agregar su verificación en drivertest.
-var knownCapabilities = []Capability{CapDatabases, CapTables}
+var knownCapabilities = []Capability{CapDatabases, CapTables, CapSchema, CapQuery}
 
 // KnownCapabilities devuelve una copia de las capacidades conocidas.
 func KnownCapabilities() []Capability { return slices.Clone(knownCapabilities) }

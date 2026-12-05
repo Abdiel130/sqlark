@@ -73,8 +73,13 @@ func classify(err error) error {
 La conexión incrusta `*sqlbase.DB` (que ya da `Ping`, `Close` una sola vez,
 `ErrClosed` tras cerrar y lecturas como `Strings` y `Tables`) e implementa el
 resto de `driver.Conn` y, por cada capacidad declarada, su interfaz
-(`DatabaseLister`, `TableLister`, …). Deja comprobaciones en tiempo de
-compilación:
+(`DatabaseLister`, `TableLister`, `Describer`, `Querier`). `sqlbase.DB` ya da
+casi todo `Querier` (consultas por partes, ejecución y transacciones, con un
+pool por base); el adaptador aporta la consulta de `Tables`, su `Describe` y,
+en `sqlbase.Options`, cómo abrir otra base (`OpenDatabase`) y la familia de
+cada tipo (`Family`). Si su SQL difiere del estándar, el `Dialect` implementa
+las interfaces opcionales (`SyntaxDialect`, `Paginator`, `EmptyInserter`,
+`StringQuoter`). Deja comprobaciones en tiempo de compilación:
 
 ```go
 var (
@@ -90,6 +95,10 @@ Reglas:
 - `Tables` de una base que no existe responde `ErrNotFound`; una lista vacía
   es `[]`, no `nil`.
 - Con el contexto cancelado se responde `ErrCanceled`.
+- `Describe` de una tabla que no existe responde `ErrNoTable`.
+- `RowsAffected` cuenta las filas que cumplen la condición, aunque el valor no
+  cambie (el guardado lo usa para saber que la fila existe).
+- NULL y texto vacío son distintos (`Value.Null`).
 - `QuoteIdent` debe escapar las comillas internas.
 - Nada de SQL del motor fuera de su paquete.
 - Mantén el binario sin CGO: elige drivers de Go puro.

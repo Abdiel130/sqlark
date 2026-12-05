@@ -105,6 +105,9 @@ func (m *Model) clickAt(g geom, x, y int, button tea.MouseButton, mod tea.KeyMod
 		}
 		m.edit = nil
 	}
+	if m.consoleOn && m.modal == nil && g.main.w > 0 && g.main.has(x, y) {
+		return m.consoleClick(g, x, y)
+	}
 	if m.modal != nil {
 		if !m.modalRect().has(x, y) {
 			m.modal = nil
@@ -316,6 +319,8 @@ func (m *Model) wheel(g geom, mo tea.Mouse) tea.Cmd {
 		m.side.off = min(m.side.off, max(len(m.side.rows)-lh, 0))
 		// El cursor se queda en lo visible, sin cambiar la tabla abierta.
 		return nil
+	case m.consoleOn && g.main.w > 0 && g.main.has(mo.X, mo.Y):
+		return m.consoleWheel(g, mo.Y, d, side)
 	case g.main.w > 0 && g.main.has(mo.X, mo.Y):
 		v := m.view()
 		if v == nil || v.schema == nil {
