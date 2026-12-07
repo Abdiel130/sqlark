@@ -35,7 +35,9 @@ hablan con interfaces**, nunca con un motor concreto.
 | `internal/tui/dbview` | Vista de base: pestañas de trabajo (cada una, una tabla con su filtro y posición) con espacio de trabajo que se guarda al salir, lista de tablas ordenable (uso, recientes, frecuentes, a-z, propio; fijadas), rejilla de datos editable con cambios pendientes (compartidos por las pestañas de la misma tabla) y columnas elegidas para copiar, estructura (columnas, índices, relaciones, DDL, info) y barra de consulta. Lee y escribe solo a través de su interfaz `Source`: la implementa la base real (`LiveSource`, sobre `internal/data`) y una base de ejemplo en memoria para las pruebas. Incluye la consola SQL (ejecución en segundo plano, cancelable, resultados por partes) y la vista previa de escrituras. |
 | `internal/config` | Rutas XDG; lee y guarda `connections.toml` (carpetas, grupos, conexiones) de forma atómica; historial de uso; preferencias de la interfaz (`prefs.toml`: orden y uso de tablas, espacio de trabajo de cada base); origen de contraseñas; detección de conexiones en `.env`. |
 | `internal/config/envfile` | Lector de archivos `.env` (comillas, multilínea, `${VAR}`); solo lee. |
-| `internal/session` | Motor de sesiones: resuelve lo que se pide abrir (nombre, URL o archivo), obtiene la contraseña sin guardarla, abre con el adaptador, explica los errores y mantiene las conexiones abiertas. CLI y TUI conectan solo por aquí. |
+| `internal/session` | Motor de sesiones: resuelve lo que se pide abrir (nombre, URL o archivo), obtiene la contraseña sin guardarla, abre el túnel SSH si la conexión lo pide, abre con el adaptador, explica los errores y mantiene las conexiones abiertas. CLI y TUI conectan solo por aquí. |
+| `internal/tunnel` | Túneles SSH: verifica la llave del servidor con `known_hosts`, entra con llave, agente o contraseña, lee los alias de `~/.ssh/config` y reenvía un puerto local (solo `127.0.0.1`) hasta la base; se reconecta solo tras un corte. No sabe de motores. |
+| `internal/tunnel/tunneltest` | Servidor SSH de prueba en el mismo proceso y arranque del `sshd` del sistema para las pruebas de integración. |
 | `internal/dsn` | Convierte URL o ruta de archivo en `driver.ConnConfig`. Solo consulta el registro. |
 | `internal/data` | Motor de datos, común a todos los motores: páginas de una tabla (con conteo acotado), guardado de cambios en una transacción, SQL libre (clasificar, ejecutar por partes, guiones en una transacción) y vista previa de escrituras. Solo usa el contrato y el `Dialect`. |
 | `internal/data/sqltext` | Lector de SQL que respeta comillas, comentarios y bloques: parte guiones en sentencias y da las piezas para analizarlas. |
@@ -78,7 +80,10 @@ type Dialect interface {
 ### Núcleo mínimo + capacidades opcionales
 
 Un motor implementa el núcleo y, además, las **capacidades** que pueda. Cada
-capacidad es una interfaz pequeña que se detecta con *type assertion*:
+capacidad es una interfaz pequeña que se detecta con `driver.As[T](conn)`
+(una *type assertion* que también mira dentro de las conexiones que
+envuelven a otra, como la que pasa por un túnel SSH; nunca se hace la
+assertion directa sobre una `Conn`):
 
 | Capacidad | Interfaz | Para qué |
 |---|---|---|
@@ -184,6 +189,13 @@ sugerir qué revisar) según la categoría, sin conocer los códigos de cada mot
   la misma conexión comparten un solo intento, una conexión caída se vuelve a
   abrir y las contraseñas escritas solo viven en memoria mientras sqlark corre.
 - `ConnConfig` nunca muestra la contraseña al imprimirse ni en los registros.
+- **Túnel SSH**: si la conexión trae `ssh`, `session.Open` abre primero el
+  túnel (`internal/tunnel`), cambia servidor y puerto por los del puerto
+  local y envuelve la conexión del adaptador (`driver.Wrapper`): al cerrarla
+  se cierra el túnel, y su `Ping` explica si lo que falla es el servidor SSH.
+  Un servidor SSH nuevo, o una contraseña SSH que falta, vuelven como error
+  (`session.HostKey`, `session.NeedsSSHPassword`) para que la CLI o la TUI
+  pregunten; nunca se confía en un servidor sin que el usuario lo decida.
 
 ## Decisiones
 

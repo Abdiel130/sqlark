@@ -642,7 +642,7 @@ func TestEditarConexionDeEnvSoloNombreModoYGrupo(t *testing.T) {
 	ctrl(m, 's')
 	saved, _ = m.store.Load()
 	c, _ := saved.Connection(name)
-	if !c.Production || c.ReadOnly || c.EnvFile != orig.EnvFile || c.Env != orig.Env || c.Project != orig.Project {
+	if !c.IsProduction() || c.ReadOnly || c.EnvFile != orig.EnvFile || c.Env != orig.Env || c.Project != orig.Project {
 		t.Errorf("conserva el origen: %+v", c)
 	}
 }

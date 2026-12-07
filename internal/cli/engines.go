@@ -11,6 +11,7 @@ import (
 	"github.com/Abdiel130/sqlark/internal/session"
 	"github.com/Abdiel130/sqlark/internal/theme"
 	"github.com/Abdiel130/sqlark/internal/tui"
+	"github.com/Abdiel130/sqlark/internal/tunnel"
 )
 
 // engine es un motor versionado de sqlark (ver docs/versiones.md).
@@ -32,5 +33,6 @@ var engines = []engine{
 	{"data", "motor de datos: páginas, guardado en transacción, SQL libre y vista previa", data.EngineVersion},
 	{"session", "sesiones: abrir, reutilizar y cerrar conexiones; contraseñas y errores", session.EngineVersion},
 	{"theme", "identidad visual: paleta Alba, estilos, glifos y color de cada motor", theme.EngineVersion},
+	{"tunnel", "túneles SSH: llegar a bases que solo se alcanzan desde un servidor", tunnel.EngineVersion},
 	{"tui", "interfaz interactiva: arranque animado y pantalla de conexiones", tui.EngineVersion},
 }

@@ -33,6 +33,8 @@ const (
 	GlyphTable     = "≡"
 	GlyphView      = "≈"
 	GlyphError     = "×"
+	GlyphWarn      = "▲" // aviso que pide decidir (servidor SSH nuevo)
+	GlyphTunnel    = "⇄" // la conexión pasa por un túnel SSH
 
 	// Vista de base.
 	GlyphPin     = "◆" // tabla fijada

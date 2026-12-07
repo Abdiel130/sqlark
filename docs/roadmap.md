@@ -8,7 +8,7 @@ La visión completa está en [ideas.md](ideas.md). Fases tentativas:
 | 1 (MVP) | TUI: árbol de tablas, grid navegable y virtualizado, edición directa + `Ctrl+S` transaccional, deshacer, editor SQL, export CSV/JSON | pendiente |
 | 2 | Multiselección y bulk update, filtros y orden, import CSV, historial, paleta de comandos | pendiente |
 | 3 | Estructura (índices, FKs, DDL, alter), navegación por FK, export SQL/XLSX | pendiente |
-| 4 | PostgreSQL y otros motores, túnel SSH, temas | pendiente |
+| 4 | PostgreSQL y otros motores, temas | pendiente |
 
 ## Capacidades por fase
 
@@ -23,10 +23,12 @@ Cada fase agrega capacidades al contrato de motores (ver
 | Edición transaccional, consola SQL y vista previa de escrituras (motor de datos común, sin SQL en los adaptadores) | 1 ✔ |
 | `export`, `import`, `ddl` (alterar estructura) | 2–3 |
 
+Adelantado: **túnel SSH** (bases que solo se alcanzan desde un servidor,
+en modo producción por omisión) — ver [configuracion.md](configuracion.md#túnel-ssh).
+
 ## Preguntas abiertas
 
 - ¿Modo vim por defecto o atajos "normales"?
-- ¿Túnel SSH desde el día 1?
 - ¿Importar conexiones desde otros clientes es prioridad?
 - ¿XLSX en export es imprescindible?
 - ¿Comparación de datos o esquemas entre bases?

@@ -33,6 +33,7 @@ binario (`engine_version.go`, `EngineVersion()`). `sqlark version` muestra todos
 | `data` | `internal/data` | Motor de datos: páginas, guardado en transacción, SQL libre y vista previa (incluye `sqltext`). |
 | `dsn` | `internal/dsn` | Interpretación de URLs y rutas de archivo. |
 | `session` | `internal/session` | Sesiones: abrir, reutilizar y cerrar conexiones; contraseñas y explicación de errores. |
+| `tunnel` | `internal/tunnel` | Túneles SSH: verificación de servidores conocidos, llaves, agente y contraseña, alias de `~/.ssh/config`, reenvío del puerto local y reconexión. |
 | `theme` | `internal/theme` | Identidad visual: paleta, estilos, glifos y color de cada motor. MAYOR = cambio de papeles de la paleta que obliga a tocar la interfaz. |
 | `tui` | `internal/tui` | Interfaz interactiva (incluye `fx`, `splash` y `home`). |
 | `drivers/mysql` | `internal/drivers/mysql` | Adaptador MySQL / MariaDB. |

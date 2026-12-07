@@ -85,12 +85,16 @@ type Connection struct {
 	ReadOnly bool              `toml:"read_only,omitempty"`
 	// Production marca una base de producción: se puede editar, pero antes
 	// de guardar se revisan y confirman los cambios. Solo lectura manda
-	// sobre ella.
-	Production bool `toml:"production,omitempty"`
+	// sobre ella. Sin indicarlo (nil), una conexión por túnel SSH es de
+	// producción: a esos servidores normalmente solo se llega así.
+	Production *bool `toml:"production,omitempty"`
 	// PasswordEnv es el nombre de la variable de entorno con la contraseña.
 	PasswordEnv string `toml:"password_env,omitempty"`
 	// PasswordCmd es un comando cuya salida es la contraseña (p. ej. `pass show db/prod`).
 	PasswordCmd string `toml:"password_cmd,omitempty"`
+
+	// SSH es el túnel por el que se llega a la base (nil: conexión directa).
+	SSH *SSHTunnel `toml:"ssh,omitempty"`
 
 	// Group es el grupo manual donde el usuario la puso ("" = sin grupo).
 	Group string `toml:"group,omitempty"`
@@ -106,8 +110,79 @@ type Connection struct {
 }
 
 // IsProduction dice si la conexión trabaja en modo producción (editable con
-// confirmación). Una conexión de solo lectura nunca lo está.
-func (c Connection) IsProduction() bool { return c.Production && !c.ReadOnly }
+// confirmación). Una conexión de solo lectura nunca lo está; una por túnel
+// SSH lo está salvo que diga production = false.
+func (c Connection) IsProduction() bool {
+	switch {
+	case c.ReadOnly:
+		return false
+	case c.Production != nil:
+		return *c.Production
+	}
+	return c.SSH != nil
+}
+
+// SSHTunnel es el servidor SSH por el que pasa la conexión. Como las
+// conexiones, nunca guarda la contraseña: solo de dónde leerla.
+type SSHTunnel struct {
+	// Host es el servidor SSH: nombre, IP o alias del archivo SSH del usuario.
+	Host string `toml:"host"`
+	Port int    `toml:"port,omitzero"`
+	// User SSH; vacío usa el del archivo SSH o el del sistema.
+	User string `toml:"user,omitempty"`
+	// Key es la llave privada; vacío usa el agente y las llaves de siempre.
+	Key string `toml:"key,omitempty"`
+	// PasswordEnv y PasswordCmd dan la contraseña SSH o la frase de la llave.
+	PasswordEnv string `toml:"password_env,omitempty"`
+	PasswordCmd string `toml:"password_cmd,omitempty"`
+	// KnownHosts es el archivo de servidores conocidos; vacío usa
+	// ~/.ssh/known_hosts.
+	KnownHosts string `toml:"known_hosts,omitempty"`
+}
+
+// String describe el servidor SSH: usuario@host:puerto.
+func (s SSHTunnel) String() string {
+	out := s.Host
+	if s.Port != 0 {
+		out += ":" + strconv.Itoa(s.Port)
+	}
+	if s.User != "" {
+		out = s.User + "@" + out
+	}
+	return out
+}
+
+// PasswordSource describe de dónde sale la contraseña SSH ("" si de
+// ninguna parte: llave, agente o se pide).
+func (s SSHTunnel) PasswordSource() string {
+	switch {
+	case s.PasswordEnv != "":
+		return "variable " + s.PasswordEnv
+	case s.PasswordCmd != "":
+		return "comando " + s.PasswordCmd
+	}
+	return ""
+}
+
+// ResolvePassword obtiene la contraseña SSH (o la frase de la llave) de su
+// variable o comando. ok es false si no se indicó ninguno.
+func (s SSHTunnel) ResolvePassword(ctx context.Context, conn string, stdin io.Reader) (pw string, ok bool, err error) {
+	switch {
+	case s.PasswordEnv != "":
+		v, found := os.LookupEnv(s.PasswordEnv)
+		if !found {
+			return "", false, driver.Errorf(driver.ErrConfig, "conexión %q: la variable %s (contraseña SSH) no está definida", conn, s.PasswordEnv)
+		}
+		return v, true, nil
+	case s.PasswordCmd != "":
+		v, err := runPasswordCmd(ctx, s.PasswordCmd, stdin)
+		if err != nil {
+			return "", false, driver.Errorf(driver.ErrConfig, "conexión %q: password_cmd del túnel SSH falló: %w", conn, err)
+		}
+		return v, true, nil
+	}
+	return "", false, nil
+}
 
 // EnvVars dice qué variable del .env da cada dato de la conexión.
 type EnvVars struct {
@@ -413,17 +488,11 @@ func (c Connection) ResolvePassword(ctx context.Context, stdin io.Reader) (strin
 		}
 		return v, nil
 	case c.PasswordCmd != "":
-		ctx, cancel := context.WithTimeout(ctx, passwordCmdTimeout)
-		defer cancel()
-		cmd := exec.CommandContext(ctx, "sh", "-c", c.PasswordCmd)
-		var stderr bytes.Buffer
-		cmd.Stderr = &stderr
-		cmd.Stdin = stdin
-		out, err := cmd.Output()
+		v, err := runPasswordCmd(ctx, c.PasswordCmd, stdin)
 		if err != nil {
-			return "", driver.Errorf(driver.ErrConfig, "conexión %q: password_cmd falló: %w %s", c.Name, err, strings.TrimSpace(stderr.String()))
+			return "", driver.Errorf(driver.ErrConfig, "conexión %q: password_cmd falló: %w", c.Name, err)
 		}
-		return strings.TrimRight(string(out), "\r\n"), nil
+		return v, nil
 	case c.FromEnv():
 		env, err := c.readEnv()
 		if err != nil {
@@ -441,4 +510,50 @@ func (c Connection) ResolvePassword(ctx context.Context, stdin io.Reader) (strin
 		}
 	}
 	return "", nil
+}
+
+// runPasswordCmd corre un comando de contraseña y devuelve su salida sin el
+// salto de línea final.
+func runPasswordCmd(ctx context.Context, command string, stdin io.Reader) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, passwordCmdTimeout)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "sh", "-c", command)
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	cmd.Stdin = stdin
+	out, err := cmd.Output()
+	if err != nil {
+		if msg := strings.TrimSpace(stderr.String()); msg != "" {
+			return "", fmt.Errorf("%w %s", err, msg)
+		}
+		return "", err
+	}
+	return strings.TrimRight(string(out), "\r\n"), nil
+}
+
+// validateSSH revisa el túnel: servidor presente, puerto válido y una base
+// de servidor (un archivo no va por túnel).
+func (c Connection) validateSSH() error {
+	if c.SSH == nil {
+		return nil
+	}
+	if strings.TrimSpace(c.SSH.Host) == "" {
+		return fmt.Errorf("la conexión %q tiene túnel SSH sin host", c.Name)
+	}
+	if c.SSH.Port < 0 || c.SSH.Port > 65535 {
+		return fmt.Errorf("la conexión %q tiene un puerto SSH fuera de rango: %d", c.Name, c.SSH.Port)
+	}
+	if c.SSH.PasswordEnv != "" && c.SSH.PasswordCmd != "" {
+		return fmt.Errorf("la conexión %q: el túnel SSH usa password_env o password_cmd, no los dos", c.Name)
+	}
+	fileURL := false
+	if c.URL != "" {
+		if u, err := dsn.Parse(c.URL); err == nil && u.Path != "" {
+			fileURL = true
+		}
+	}
+	if c.Path != "" || fileURL || isFileDriver(c.Driver) {
+		return fmt.Errorf("la conexión %q es a un archivo: el túnel SSH solo sirve para servidores", c.Name)
+	}
+	return nil
 }

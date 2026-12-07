@@ -15,6 +15,7 @@ import (
 
 	"github.com/Abdiel130/sqlark/internal/config"
 	"github.com/Abdiel130/sqlark/internal/driver"
+	"github.com/Abdiel130/sqlark/internal/session"
 )
 
 func newDriversCmd() *cobra.Command {
@@ -76,6 +77,9 @@ func newPingCmd(g *globalOpts) *cobra.Command {
 				float64(elapsed.Microseconds())/1000, t.Info().Label())
 			if s.Database != "" {
 				cmd.Printf("    base: %s\n", s.Database)
+			}
+			if tun, ok := session.TunnelOf(c); ok {
+				cmd.Printf("    túnel SSH: %s → %s\n", tun.Server(), tun.Remote())
 			}
 			return nil
 		},

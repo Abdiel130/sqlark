@@ -141,6 +141,19 @@ func (m *Model) connDetail(n *Node, w int) []string {
 		}
 		l = append(l, m.kv("Contraseña", pw))
 	}
+	if c.SSH != "" {
+		l = append(l, m.kv("Túnel SSH", t.Info.Render(theme.GlyphTunnel+" ")+t.Text.Render(c.SSH)))
+		key := t.Muted.Render("agente o llaves de ~/.ssh")
+		if c.SSHKey != "" {
+			key = t.Text.Render(c.SSHKey)
+		}
+		l = append(l, m.kv("Llave SSH", key))
+		pw := t.Muted.Render("se pide si el servidor la necesita")
+		if c.SSHPasswordFrom != "" {
+			pw = t.Text.Render(c.SSHPasswordFrom)
+		}
+		l = append(l, m.kv("Clave SSH", pw))
+	}
 	mode := t.Text.Render("lectura y escritura")
 	switch {
 	case c.ReadOnly:
@@ -191,6 +204,9 @@ func (m *Model) statusLines(name string, c *Conn, w int) []string {
 			t.Success.Render(theme.GlyphConn+" Conectada") + t.Faint.Render("  "+theme.GlyphDot+"  ") +
 				t.Text.Render(s.Server.Flavor+" "+s.Server.Version) +
 				t.Faint.Render("  "+theme.GlyphDot+"  "+latency(s.Latency)),
+		}
+		if s.Tunnel != nil {
+			out = append(out, t.Info.Render(theme.GlyphTunnel)+t.Faint.Render(" por túnel SSH "+theme.GlyphDot+" "+s.Tunnel.Server()+" "+theme.GlyphLink+" "+s.Tunnel.Remote()))
 		}
 		if st.dbs != nil {
 			out = append(out, t.Faint.Render(plural(len(st.dbs), "base", "bases")+" "+theme.GlyphDot+" abierta "+ago(s.OpenedAt, m.now)))

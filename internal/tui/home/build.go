@@ -101,6 +101,9 @@ func connNode(c config.Connection, used map[string]time.Time, now time.Time) *No
 	if cfg.Path != "" {
 		v.File = display(cfg.Path)
 	}
+	if c.SSH != nil {
+		v.SSH, v.SSHKey, v.SSHPasswordFrom = c.SSH.String(), display(config.ExpandHome(c.SSH.Key)), c.SSH.PasswordSource()
+	}
 	return &Node{ID: connID(c.Name), Kind: KindConn, Name: c.Name, Conn: v}
 }
 

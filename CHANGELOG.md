@@ -1,4 +1,4 @@
-# version=0.3.1
+# version=0.4.0
 
 # Changelog
 
@@ -8,6 +8,43 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/)
 y el proyecto usa [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [Unreleased]
+
+## [0.4.0] - 2026-12-07
+
+Ahora puedes trabajar con bases a las que solo se llega desde un servidor,
+como las de producción: sqlark entra primero al servidor por SSH y desde ahí
+llega a la base, sin que tengas que abrir túneles a mano. Esas conexiones
+quedan en modo producción desde el principio, así que cada cambio se revisa
+antes de guardarse. Por ahora no se leen los saltos entre varios servidores
+del archivo de configuración SSH.
+
+### Added
+- **Túnel SSH**: en una conexión puedes indicar el servidor SSH por el que
+  pasa, con su usuario y su llave, o usar un alias que ya tengas
+  configurado. La base se busca desde ese servidor, y al cerrar la conexión
+  se cierra también el túnel. La contraseña SSH o la frase de tu llave sale
+  de una variable o de un comando; si no, se pide al conectar y solo se
+  recuerda mientras sqlark está abierto
+  (tunnel 1.0.0, session 1.1.0, config 1.3.0, tui 0.5.0, theme 0.4.0).
+- **Producción por omisión en el túnel**: una conexión por SSH entra en
+  modo producción, porque así se suele llegar a esas bases. Si eliges otro
+  modo en el formulario, se respeta (config 1.3.0, tui 0.5.0).
+- **Servidores de confianza**: la primera vez que conectas a un servidor SSH
+  ves su huella y decides si confías en él. Se guarda en tu lista de
+  servidores conocidos, la misma que usa tu cliente SSH. Si la llave de un
+  servidor cambia, sqlark no conecta y te explica por qué
+  (tunnel 1.0.0, tui 0.5.0, cli 1.3.0).
+- **Recuperación tras un corte**: si se cae la conexión con el servidor SSH,
+  la siguiente consulta vuelve a conectar sola, así la tabla que tenías
+  abierta sigue funcionando (tunnel 1.0.0, session 1.1.0, driver 2.2.0).
+- **Túnel desde la línea de comandos**: al probar o listar una conexión
+  puedes indicar el servidor SSH y la llave, o pedir la contraseña SSH
+  (cli 1.3.0).
+
+### Fixed
+- **Avisos que ensuciaban la pantalla**: tras un corte de red con MySQL o
+  MariaDB ya no aparecen mensajes del controlador encima de la interfaz
+  (adaptador mysql 1.2.1).
 
 ## [0.3.1] - 2026-12-05
 

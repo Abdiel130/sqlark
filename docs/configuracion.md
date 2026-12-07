@@ -55,7 +55,7 @@ path = "~/datos/inventario.sqlite"
 
 Campos: `name` (obligatorio), `url`, `driver`, `host`, `port`, `user`,
 `database`, `path`, `params`, `read_only`, `production`, `password_env`,
-`password_cmd`, `group`. Si se usan `url` y campos sueltos a la vez, los
+`password_cmd`, `group` y la tabla `ssh` (ver [Túnel SSH](#túnel-ssh)). Si se usan `url` y campos sueltos a la vez, los
 campos sueltos ganan. Una clave desconocida es error (para detectar erratas).
 
 Cada conexión trabaja en uno de tres modos (en el formulario, «Modo»):
@@ -63,7 +63,8 @@ Cada conexión trabaja en uno de tres modos (en el formulario, «Modo»):
 - **Lectura y escritura** (por omisión): `ctrl+s` guarda los cambios sin
   preguntar.
 - **Producción** (`production = true`): se edita igual, pero `ctrl+s` muestra
-  los cambios y pide confirmarlos antes de guardar.
+  los cambios y pide confirmarlos antes de guardar. Una conexión por túnel
+  SSH es de producción salvo que diga `production = false`.
 - **Solo lectura** (`read_only = true`): no se escribe en la base. Manda sobre
   `production` si las dos están puestas.
 
@@ -161,8 +162,80 @@ Nunca en texto plano. sqlark rechaza `connections.toml` si encuentra una clave
 Pasar la contraseña en la URL funciona, pero sqlark avisa porque queda en el
 historial del shell.
 
-*Roadmap*: llavero del sistema (keyring), lectura de `~/.my.cnf`, túnel SSH e
+*Roadmap*: llavero del sistema (keyring), lectura de `~/.my.cnf` e
 importación de conexiones desde otros clientes.
+
+## Túnel SSH
+
+Para bases que no están expuestas a la red y solo se alcanzan desde un
+servidor (lo normal en producción). sqlark conecta al servidor SSH, abre un
+puerto local solo en `127.0.0.1` y el adaptador conecta a él; al cerrar la
+conexión se cierra el túnel. Funciona con cualquier motor de servidor.
+
+```toml
+[[connection]]
+name = "ventas-prod"
+driver = "mysql"
+host = "127.0.0.1"          # visto desde el servidor SSH: la base está ahí mismo
+port = 3306
+user = "app"
+database = "ventas"
+password_env = "VENTAS_DB_PASSWORD"
+
+[connection.ssh]
+host = "bastion.ejemplo.com"  # o un alias de ~/.ssh/config
+port = 22                     # opcional
+user = "deploy"               # opcional: el del archivo SSH o el del sistema
+key = "~/.ssh/ventas_prod"    # opcional: si no, el agente y ~/.ssh/id_*
+password_env = "PROD_SSH_PW"  # opcional: contraseña SSH o frase de la llave
+# password_cmd = "pass show ssh/prod"
+# known_hosts = "~/.ssh/known_hosts_trabajo"
+```
+
+- **Servidor y puerto de la base** son los que ve el servidor SSH:
+  `127.0.0.1` si la base corre en él, o el nombre interno de otro equipo de
+  su red. También sirve un socket unix (`socket=/run/mysqld/mysqld.sock`).
+- **Modo producción por omisión**: a esos servidores normalmente solo se
+  llega así. Con `production = false` (o eligiendo otro modo en el
+  formulario) se cambia; `read_only = true` manda sobre todo.
+- **Cómo entra**: primero la llave indicada, las de `~/.ssh/config` del
+  alias, las del agente (`SSH_AUTH_SOCK`) y las de siempre (`id_ed25519`,
+  `id_ecdsa`, `id_rsa`); luego la contraseña. Una llave cifrada usa como
+  frase la misma contraseña SSH. Si el servidor pide contraseña y no hay
+  ninguna, la interfaz la pide (y la recuerda solo mientras sqlark está
+  abierto); nunca se escribe en disco.
+- **`~/.ssh/config`**: si `host` es un alias, se toman su `HostName`, `Port`,
+  `User` e `IdentityFile` (con comodines en `Host`). `ProxyJump`, `Include` y
+  los bloques `Match` no se leen.
+- **Servidores conocidos**: la llave del servidor siempre se verifica con
+  `~/.ssh/known_hosts` (y la lista del equipo). Un servidor nuevo muestra su
+  huella y solo se agrega si lo confirmas; si la llave **cambió**, no se
+  conecta (puede ser alguien haciéndose pasar por él): verifícalo y quita la
+  línea vieja del archivo. El archivo que escribe sqlark lo entiende
+  cualquier cliente SSH.
+- **Cortes de red**: el túnel pregunta cada 15 s si el servidor sigue ahí.
+  Si se corta, el puerto local se mantiene y la siguiente consulta vuelve a
+  conectar (verificando otra vez la llave), así una base abierta se recupera
+  sola.
+- **TLS**: por el túnel la conexión ya va cifrada y el certificado de la base
+  no coincide con `127.0.0.1`; con `tls=true` usa mejor `preferred` o
+  `skip-verify`.
+- El servidor SSH debe permitir reenviar puertos (`AllowTcpForwarding`).
+  Un archivo (SQLite) no va por túnel.
+
+En el formulario (`n` / `e`), «Túnel SSH ‹ Sí ›» muestra sus campos y pone
+la conexión en producción; `ctrl+t` prueba todo el camino y, si el servidor
+SSH es nuevo, muestra la huella: `ctrl+y` confía en él y vuelve a probar.
+
+Desde la línea de comandos, para una URL:
+
+```sh
+sqlark ping mysql://app@127.0.0.1/ventas --ssh deploy@bastion.ejemplo.com:22 --ssh-key ~/.ssh/ventas_prod -p
+sqlark ls ventas-prod --ssh-password     # pide la contraseña SSH o la frase de la llave
+```
+
+Si hay terminal, un servidor nuevo muestra su huella y pregunta antes de
+confiar.
 
 ## SQLite
 

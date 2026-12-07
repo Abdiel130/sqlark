@@ -236,6 +236,9 @@ func (m *Model) rowMeta(n *Node) string {
 		return t.Faint.Render(strconv.Itoa(n.Conns()))
 	case KindConn:
 		s := theme.Fg(t.P.Engine(n.Conn.Driver).Mix(t.P.Ink, 0.25)).Render(n.Conn.Driver)
+		if n.Conn.SSH != "" {
+			s = t.Info.Render(theme.GlyphTunnel) + " " + s
+		}
 		if st, ok := m.conns[n.Name]; ok && st.listing {
 			s = t.Accent.Render(theme.Spin(m.now.Sub(st.since))) + " " + s
 		}

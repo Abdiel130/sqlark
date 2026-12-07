@@ -119,6 +119,9 @@ func (f *File) Validate() error {
 		if c.URL != "" && dsn.HasPassword(c.URL) {
 			return fmt.Errorf("la conexión %q trae contraseña en la URL; usa password_env o password_cmd", c.Name)
 		}
+		if err := c.validateSSH(); err != nil {
+			return err
+		}
 	}
 	groups := map[string]bool{}
 	for i, g := range f.Groups {
@@ -183,6 +186,13 @@ func (f *File) Clone() *File {
 				out.Connections[i].Params[k] = v
 			}
 		}
+		if s := out.Connections[i].SSH; s != nil {
+			cp := *s
+			out.Connections[i].SSH = &cp
+		}
+		if p := out.Connections[i].Production; p != nil {
+			out.Connections[i].Production = new(*p)
+		}
 	}
 	return out
 }
@@ -228,6 +238,9 @@ func (f *File) AddConnection(c Connection) error {
 	if c.URL != "" && dsn.HasPassword(c.URL) {
 		return errors.New("quita la contraseña de la URL: indica de dónde leerla")
 	}
+	if err := c.validateSSH(); err != nil {
+		return err
+	}
 	if c.Group != "" {
 		c.Group = f.ensureGroup(c.Group)
 	}
@@ -253,6 +266,9 @@ func (f *File) UpdateConnection(name string, c Connection) error {
 	}
 	if c.URL != "" && dsn.HasPassword(c.URL) {
 		return errors.New("quita la contraseña de la URL: indica de dónde leerla")
+	}
+	if err := c.validateSSH(); err != nil {
+		return err
 	}
 	if c.Group != "" {
 		c.Group = f.ensureGroup(c.Group)
