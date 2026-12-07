@@ -313,8 +313,14 @@ func (s *DemoSource) Query(ctx context.Context, q Query) (*Result, error) {
 	for i, r := range rows[lo:hi] {
 		page[i] = slices.Clone(r)
 	}
-	return &Result{Rows: page, Total: total, Elapsed: time.Since(start)}, nil
+	return &Result{Rows: page, Total: total, More: hi < total, Elapsed: time.Since(start)}, nil
 }
+
+// Ident escribe el nombre tal cual: los de la demostración son simples.
+func (s *DemoSource) Ident(name string) string { return name }
+
+// Literal escribe un texto entre comillas simples.
+func (s *DemoSource) Literal(v string) string { return "'" + strings.ReplaceAll(v, "'", "''") + "'" }
 
 // Apply guarda los cambios en memoria.
 func (s *DemoSource) Apply(ctx context.Context, table string, changes []Change) error {

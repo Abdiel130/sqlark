@@ -108,8 +108,11 @@ func (m *Model) columnsSpec(v *tableView) listSpec {
 			key = append(key, theme.GlyphLink+" "+c.Ref.Table+"."+c.Ref.Column)
 		}
 		extra := ""
-		if c.Auto {
+		switch {
+		case c.Auto:
 			extra = "auto_increment"
+		case c.Generated:
+			extra = "generada"
 		}
 		s.rows = append(s.rows, []string{itoa(i + 1), c.Name, c.Type, null, def, strings.Join(key, " · "), extra, c.Comment})
 	}
@@ -439,7 +442,7 @@ func (m *Model) activate(v *tableView) tea.Cmd {
 		if c := v.schema.Col(own); c >= 0 && v.rowCount() > 0 {
 			if val, _ := v.cell(v.row, c); !val.Null {
 				kind := v.schema.Columns[c].Kind
-				where = condFor(Column{Name: other, Kind: kind}, val, false)
+				where = m.condFor(Column{Name: other, Kind: kind}, val, false)
 			}
 		}
 		return m.follow(r.Table, where)

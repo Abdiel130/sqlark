@@ -217,4 +217,6 @@ var capChecks = map[driver.Capability]func(t *testing.T, ctx context.Context, c 
 			t.Errorf("Tables de una base que no existe debe devolver ErrNotFound, devolvió %v", err)
 		}
 	},
+	driver.CapSchema: checkSchema,
+	driver.CapQuery:  checkQuery,
 }

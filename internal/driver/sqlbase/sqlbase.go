@@ -52,6 +52,15 @@ type Options struct {
 	// Check valida la conexión después del ping (por ejemplo, que un archivo
 	// sea realmente una base). Puede ser nil.
 	Check func(ctx context.Context, db *sql.DB) error
+	// Database es la base con la que se abrió el pool principal.
+	Database string
+	// OpenDatabase abre un pool para otra base del mismo servidor. Así cada
+	// consulta va directo a su base sin cambiar de base antes (un viaje
+	// menos al servidor). nil: todas las bases usan el pool principal.
+	OpenDatabase func(database string) (*sql.DB, error)
+	// Family deduce la familia de un tipo de columna de un resultado (nil:
+	// GuessFamily).
+	Family func(dbType string) driver.Family
 }
 
 // Open configura el pool, hace ping y corre Check. Si algo falla cierra el
@@ -73,7 +82,14 @@ func Open(ctx context.Context, db *sql.DB, o Options) (*DB, error) {
 			return fail(err)
 		}
 	}
-	return &DB{db: db, classify: o.Classify}, nil
+	family := o.Family
+	if family == nil {
+		family = GuessFamily
+	}
+	return &DB{
+		db: db, classify: o.Classify, pool: o.Pool, database: o.Database,
+		openDB: o.OpenDatabase, family: family,
+	}, nil
 }
 
 // DB es la base común de una conexión de database/sql: ping, cierre único y
@@ -81,6 +97,13 @@ func Open(ctx context.Context, db *sql.DB, o Options) (*DB, error) {
 type DB struct {
 	db       *sql.DB
 	classify Classifier
+	pool     Pool
+	database string
+	openDB   func(string) (*sql.DB, error)
+	family   func(string) driver.Family
+
+	mu    sync.Mutex
+	extra map[string]*sql.DB // pools de otras bases, abiertos al usarse
 
 	closed    atomic.Bool
 	closeOnce sync.Once
@@ -114,13 +137,48 @@ func (b *DB) Ping(ctx context.Context) error {
 	return nil
 }
 
-// Close cierra el pool. Llamarlo más de una vez no es error.
+// Close cierra los pools. Llamarlo más de una vez no es error.
 func (b *DB) Close() error {
 	b.closeOnce.Do(func() {
 		b.closed.Store(true)
-		b.closeErr = b.db.Close()
+		b.mu.Lock()
+		extra := b.extra
+		b.extra = nil
+		b.mu.Unlock()
+		errs := []error{b.db.Close()}
+		for _, db := range extra {
+			errs = append(errs, db.Close())
+		}
+		b.closeErr = errors.Join(errs...)
 	})
 	return b.closeErr
+}
+
+// For devuelve el pool de database: el principal si es la base de la
+// conexión (o si el motor no separa bases); si no, uno propio que se abre la
+// primera vez y se reutiliza.
+func (b *DB) For(database string) (*sql.DB, error) {
+	if b.closed.Load() {
+		return nil, driver.ErrClosed
+	}
+	if database == "" || database == b.database || b.openDB == nil {
+		return b.db, nil
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if db, ok := b.extra[database]; ok {
+		return db, nil
+	}
+	db, err := b.openDB(database)
+	if err != nil {
+		return nil, driver.Classify(err, b.classify, driver.ErrConfig)
+	}
+	b.pool.Apply(db)
+	if b.extra == nil {
+		b.extra = map[string]*sql.DB{}
+	}
+	b.extra[database] = db
+	return db, nil
 }
 
 // Closed indica si ya se cerró.
@@ -171,16 +229,31 @@ func (b *DB) Strings(ctx context.Context, query string, args ...any) ([]string, 
 	return out, nil
 }
 
-// Tables lee filas (nombre, tipo) y convierte el tipo con kind. Nunca
-// devuelve nil sin error.
+// Tables lee filas (nombre, tipo) o (nombre, tipo, filas aproximadas,
+// comentario) y convierte el tipo con kind. Nunca devuelve nil sin error.
 func (b *DB) Tables(ctx context.Context, query string, kind func(string) driver.TableKind, args ...any) ([]driver.TableInfo, error) {
 	out := []driver.TableInfo{}
+	var name, typ string
+	var rows sql.NullInt64
+	var comment sql.NullString
+	var dest []any
 	err := b.Each(ctx, query, args, func(r *sql.Rows) error {
-		var name, typ string
-		if err := r.Scan(&name, &typ); err != nil {
+		if dest == nil {
+			dest = []any{&name, &typ}
+			if cols, err := r.Columns(); err == nil && len(cols) >= 4 {
+				dest = append(dest, &rows, &comment)
+			}
+		}
+		rows, comment = sql.NullInt64{}, sql.NullString{}
+		if err := r.Scan(dest...); err != nil {
 			return err
 		}
-		out = append(out, driver.TableInfo{Name: name, Kind: kind(typ)})
+		k := kind(typ)
+		t := driver.TableInfo{Name: name, Kind: k, Rows: rows.Int64, RowsKnown: rows.Valid}
+		if k == driver.KindTable {
+			t.Comment = comment.String
+		}
+		out = append(out, t)
 		return nil
 	})
 	if err != nil {

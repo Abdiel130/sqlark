@@ -14,6 +14,7 @@ import (
 	"net"
 	"strconv"
 	"strings"
+	"sync"
 
 	gomysql "github.com/go-sql-driver/mysql"
 
@@ -29,6 +30,7 @@ const (
 	errDBAccessDenied   = 1044 // sin permiso sobre la base
 	errAccessDenied     = 1045 // usuario o contraseña
 	errBadDB            = 1049 // la base no existe
+	errNoSuchTable      = 1146 // la tabla no existe
 	errHostNotPrivilege = 1130 // el host no puede conectarse
 	errUnknownSysVar    = 1193 // parámetro desconocido en la URL
 	errWrongValueVar    = 1231 // valor inválido para un parámetro
@@ -64,7 +66,7 @@ func (*Driver) Info() driver.Info {
 		Schemes:      []string{"mysql", "mariadb"},
 		DefaultPort:  DefaultPort,
 		Status:       driver.StatusStable,
-		Capabilities: []driver.Capability{driver.CapDatabases, driver.CapTables},
+		Capabilities: []driver.Capability{driver.CapDatabases, driver.CapTables, driver.CapSchema, driver.CapQuery},
 	}
 }
 
@@ -74,15 +76,28 @@ func (d *Driver) Open(ctx context.Context, cfg driver.ConnConfig) (driver.Conn, 
 	if err != nil {
 		return nil, err
 	}
-	connector, err := gomysql.NewConnector(mc)
-	if err != nil {
-		return nil, driver.Wrap(driver.ErrConfig, err)
-	}
 	var init []string
 	if cfg.ReadOnly {
 		init = append(init, readOnlySession)
 	}
-	db, err := sqlbase.Open(ctx, sql.OpenDB(sqlbase.WithInit(connector, init...)), sqlbase.Options{Classify: classify})
+	// pool abre un pool con la misma configuración en otra base: cada
+	// consulta va directo a su base, sin cambiar de base antes.
+	pool := func(database string) (*sql.DB, error) {
+		c := mc.Clone()
+		c.DBName = database
+		connector, err := gomysql.NewConnector(c)
+		if err != nil {
+			return nil, driver.Wrap(driver.ErrConfig, err)
+		}
+		return sql.OpenDB(sqlbase.WithInit(connector, init...)), nil
+	}
+	primary, err := pool(cfg.Database)
+	if err != nil {
+		return nil, err
+	}
+	db, err := sqlbase.Open(ctx, primary, sqlbase.Options{
+		Classify: classify, Database: cfg.Database, OpenDatabase: pool, Family: family,
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -95,7 +110,16 @@ func buildConfig(cfg driver.ConnConfig) (*gomysql.Config, error) {
 	mc.User = cfg.User
 	mc.Passwd = cfg.Password
 	mc.DBName = cfg.Database
-	mc.ParseTime = true
+	// Las fechas llegan como las escribe el servidor (también 0000-00-00).
+	mc.ParseTime = false
+	// Las filas afectadas cuentan las que coinciden aunque el valor no
+	// cambie: así guardar una celda con el mismo valor no parece un fallo.
+	mc.ClientFoundRows = true
+	// Los parámetros se escriben en la sentencia del lado del cliente: un
+	// viaje al servidor por sentencia en lugar de tres (preparar, correr y
+	// cerrar). El driver escapa cada valor con el juego de caracteres de la
+	// conexión.
+	mc.InterpolateParams = true
 	mc.Timeout = cfg.Timeout
 	if mc.Timeout <= 0 {
 		mc.Timeout = driver.DefaultTimeout
@@ -152,6 +176,8 @@ func classify(err error) error {
 			return driver.ErrAuth
 		case errBadDB:
 			return driver.ErrNotFound
+		case errNoSuchTable:
+			return driver.ErrNoTable
 		case errUnknownSysVar, errWrongValueVar:
 			return driver.ErrConfig
 		case errTooManyConns, errHostBlocked, errUserLimit:
@@ -169,12 +195,17 @@ func classify(err error) error {
 type Conn struct {
 	*sqlbase.DB
 	database string
+
+	flavorOnce sync.Once
+	flavor     string
 }
 
 var (
 	_ driver.Conn           = (*Conn)(nil)
 	_ driver.DatabaseLister = (*Conn)(nil)
 	_ driver.TableLister    = (*Conn)(nil)
+	_ driver.Describer      = (*Conn)(nil)
+	_ driver.Querier        = (*Conn)(nil)
 )
 
 // Server detecta si el servidor es MySQL o MariaDB y su versión.
@@ -211,7 +242,7 @@ func (c *Conn) Tables(ctx context.Context, database string) ([]driver.TableInfo,
 	if database == "" {
 		return nil, driver.Errorf(driver.ErrConfig, "no hay base de datos seleccionada")
 	}
-	tables, err := c.DB.Tables(ctx, `SELECT TABLE_NAME, TABLE_TYPE
+	tables, err := c.DB.Tables(ctx, `SELECT TABLE_NAME, TABLE_TYPE, TABLE_ROWS, TABLE_COMMENT
 		FROM information_schema.TABLES WHERE TABLE_SCHEMA = ? ORDER BY TABLE_NAME`, tableKind, database)
 	if err != nil {
 		return nil, err
@@ -250,3 +281,26 @@ func (Dialect) QuoteIdent(name string) string {
 
 // Placeholder usa "?".
 func (Dialect) Placeholder(int) string { return "?" }
+
+// Syntax: backticks, barra invertida en los textos, comentarios con # y SET
+// que ve los valores ya asignados.
+func (Dialect) Syntax() driver.Syntax {
+	return driver.Syntax{Backtick: true, Backslash: true, HashComment: true, SequentialSet: true}
+}
+
+// InsertDefaults: MySQL no entiende DEFAULT VALUES.
+func (Dialect) InsertDefaults(quotedTable string) string {
+	return "INSERT INTO " + quotedTable + " () VALUES ()"
+}
+
+// QuoteString escapa también la barra invertida, que en MySQL es escape
+// dentro de los textos.
+func (Dialect) QuoteString(s string) string {
+	return "'" + strings.NewReplacer(`\`, `\\`, "'", "''").Replace(s) + "'"
+}
+
+var (
+	_ driver.SyntaxDialect = Dialect{}
+	_ driver.EmptyInserter = Dialect{}
+	_ driver.StringQuoter  = Dialect{}
+)

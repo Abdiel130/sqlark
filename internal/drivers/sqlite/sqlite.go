@@ -53,7 +53,7 @@ func (*Driver) Info() driver.Info {
 		Schemes:        []string{"sqlite", "sqlite3", "file"},
 		FileExtensions: []string{".db", ".sqlite", ".sqlite3", ".db3"},
 		Status:         driver.StatusStable,
-		Capabilities:   []driver.Capability{driver.CapDatabases, driver.CapTables},
+		Capabilities:   []driver.Capability{driver.CapDatabases, driver.CapTables, driver.CapSchema, driver.CapQuery},
 	}
 }
 
@@ -91,7 +91,7 @@ func (d *Driver) Open(ctx context.Context, cfg driver.ConnConfig) (driver.Conn, 
 		// nunca se cierra por inactividad (se perderían los datos).
 		pool = sqlbase.Pool{MaxOpen: 1, MaxIdle: 1}
 	}
-	base, err := sqlbase.Open(ctx, db, sqlbase.Options{Pool: pool, Classify: classify, Check: checkFile})
+	base, err := sqlbase.Open(ctx, db, sqlbase.Options{Pool: pool, Classify: classify, Check: checkFile, Family: columnFamily})
 	if err != nil {
 		return nil, err
 	}
@@ -153,6 +153,8 @@ var (
 	_ driver.Conn           = (*Conn)(nil)
 	_ driver.DatabaseLister = (*Conn)(nil)
 	_ driver.TableLister    = (*Conn)(nil)
+	_ driver.Describer      = (*Conn)(nil)
+	_ driver.Querier        = (*Conn)(nil)
 )
 
 // Server devuelve la versión de la librería SQLite.
@@ -210,3 +212,8 @@ func (Dialect) QuoteIdent(name string) string {
 
 // Placeholder usa "?".
 func (Dialect) Placeholder(int) string { return "?" }
+
+// Syntax: SQLite también acepta `identificadores` y [identificadores].
+func (Dialect) Syntax() driver.Syntax { return driver.Syntax{Backtick: true, Brackets: true} }
+
+var _ driver.SyntaxDialect = Dialect{}

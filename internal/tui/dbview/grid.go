@@ -98,7 +98,7 @@ func (v *tableView) sortState() (col int, desc bool) {
 	if len(f) == 0 || v.schema == nil {
 		return -1, false
 	}
-	return v.schema.Col(strings.Trim(f[0], "`\"")), len(f) > 1 && strings.EqualFold(f[1], "desc")
+	return v.schema.Col(strings.Trim(f[0], "`\"[]")), len(f) > 1 && strings.EqualFold(f[1], "desc")
 }
 
 // --- Dibujo ------------------------------------------------------------------
@@ -123,6 +123,8 @@ func (m *Model) gridLines(v *tableView, r rect) []string {
 	if n == 0 {
 		var msg []string
 		switch {
+		case v.sheet:
+			msg = []string{t.Muted.Render(v.empty)}
 		case v.res == nil && v.resErr != nil:
 			msg = []string{t.Muted.Render("No se pudo consultar"), t.Faint.Render("revisa el filtro abajo")}
 		case v.res == nil:
@@ -182,7 +184,7 @@ func (m *Model) gridHead(v *tableView, slots []slot, gw, w int, types bool) stri
 				text = theme.GlyphBoxOn + " " + text
 				st = t.Accent.Bold(true)
 			}
-			if s.c == v.col && m.focus != focusTables {
+			if s.c == v.col && (v.sheet && v.focused || !v.sheet && m.focus != focusTables) {
 				st = t.Key
 			}
 			if s.c == sc {
@@ -226,6 +228,9 @@ func (m *Model) gridRow(v *tableView, i int, slots []slot, gw, w int) string {
 	t := m.th
 	p := t.P
 	focused := m.focus == focusMain
+	if v.sheet {
+		focused = v.focused
+	}
 	cursor := i == v.row
 	mark := v.rowMark(i)
 
@@ -273,7 +278,7 @@ func (m *Model) gridRow(v *tableView, i int, slots []slot, gw, w int) string {
 		case cm == markDefault:
 			st = t.Null
 			switch {
-			case c.Auto:
+			case c.auto():
 				text = "auto"
 			case !val.Null:
 				text = val.S
@@ -286,8 +291,13 @@ func (m *Model) gridRow(v *tableView, i int, slots []slot, gw, w int) string {
 			st = t.Faint.Strikethrough(true)
 		case val.Null:
 			st = t.Null
-		case c.Kind == KindJSON:
+		case c.Kind == KindJSON, c.Kind == KindBinary:
 			st = t.Muted
+		}
+		if v.paint != nil {
+			if ps, ok := v.paint(i, s.c, val); ok {
+				st = ps
+			}
 		}
 		cell := align(cut(text, s.w), s.w, c.Kind == KindNumber)
 		switch {
@@ -381,7 +391,7 @@ func (m *Model) recordLines(v *tableView, r rect, full bool) []string {
 
 	pos := "nueva"
 	if v.row >= len(v.pend.inserts) && v.res != nil {
-		pos = itoa(v.row-len(v.pend.inserts)+1) + " de " + grouped(v.res.Total)
+		pos = itoa(v.row-len(v.pend.inserts)+1) + " de " + v.totalText()
 	}
 	head := t.Section.Render("REGISTRO") + " " + t.Faint.Render(pos)
 	var right []string
@@ -401,7 +411,7 @@ func (m *Model) recordLines(v *tableView, r rect, full bool) []string {
 		if v.row > 0 {
 			prev = t.Key
 		}
-		if v.row < v.rowCount()-1 || v.res != nil && len(v.res.Rows) < v.res.Total {
+		if v.row < v.rowCount()-1 || v.res != nil && v.res.More {
 			next = t.Key
 		}
 		right = append(right, prev.Render(theme.GlyphBack+" ←")+t.Muted.Render(" fila ")+next.Render("→ "+theme.GlyphArrow))
@@ -424,7 +434,7 @@ func (m *Model) recordLines(v *tableView, r rect, full bool) []string {
 		if val.Null {
 			text = "NULL"
 		}
-		if cm == markDefault && c.Auto {
+		if cm == markDefault && c.auto() {
 			text = "auto"
 		}
 		wrapped := wrap(text, valW, maxLines)
@@ -743,7 +753,7 @@ func (m *Model) recordStep(v *tableView, d int) tea.Cmd {
 	n := v.rowCount()
 	to := min(max(v.row+d, 0), max(n-1, 0))
 	if to == v.row {
-		if d > 0 && v.res != nil && len(v.res.Rows) < v.res.Total {
+		if d > 0 && v.res != nil && v.res.More {
 			return m.maybeMore(v)
 		}
 		return nil
@@ -760,7 +770,7 @@ const maxJump = 50_000
 // final cuando lleguen.
 func (m *Model) jumpEnd(v *tableView) tea.Cmd {
 	v.row, v.recAt = v.rowCount()-1, m.now
-	if v.res == nil || len(v.res.Rows) >= v.res.Total {
+	if v.res == nil || !v.res.More {
 		return nil
 	}
 	v.toEnd = true
@@ -772,7 +782,7 @@ func (m *Model) jumpEnd(v *tableView) tea.Cmd {
 
 // maybeMore pide la página siguiente al acercarse al final de lo cargado.
 func (m *Model) maybeMore(v *tableView) tea.Cmd {
-	if v.res == nil || v.loading || len(v.res.Rows) >= v.res.Total {
+	if v.res == nil || v.loading || !v.res.More {
 		return nil
 	}
 	if v.row >= v.rowCount()-8 {
@@ -810,6 +820,10 @@ func (m *Model) startEdit(v *tableView) {
 		m.notify("La fila está marcada para borrar: d la desmarca", toastWarn)
 		return
 	}
+	if why := v.schema.Columns[v.col].locked(); why != "" {
+		m.notify(why, toastInfo)
+		return
+	}
 	m.edit = newEditor(v, v.row, v.col)
 }
 
@@ -837,7 +851,7 @@ func (m *Model) newRow(v *tableView, clone bool) {
 	// El cursor va a la primera columna que hay que escribir.
 	v.col = 0
 	for i, c := range v.schema.Columns {
-		if !c.Auto {
+		if !c.auto() && c.locked() == "" {
 			v.col = i
 			break
 		}
@@ -870,7 +884,7 @@ func (m *Model) filterValue(v *tableView, exclude bool) tea.Cmd {
 	}
 	c := v.schema.Columns[v.col]
 	val, _ := v.cell(v.row, v.col)
-	expr := condFor(c, val, exclude)
+	expr := m.condFor(c, val, exclude)
 	if v.where != "" {
 		v.where += " and " + expr
 	} else {
@@ -884,29 +898,32 @@ func (m *Model) filterValue(v *tableView, exclude bool) tea.Cmd {
 }
 
 // condFor arma una condición «columna = valor» en el texto del filtro.
-func condFor(c Column, val Value, exclude bool) string {
+// El nombre y el texto los escribe la fuente con las reglas del motor.
+func (m *Model) condFor(c Column, val Value, exclude bool) string {
+	src := m.o.Source
+	name := src.Ident(c.Name)
 	switch {
 	case val.Null && exclude:
-		return c.Name + " is not null"
+		return name + " is not null"
 	case val.Null:
-		return c.Name + " is null"
+		return name + " is null"
 	}
 	op := " = "
 	if exclude {
 		op = " != "
 	}
-	lit := "'" + strings.ReplaceAll(val.S, "'", "''") + "'"
+	lit := src.Literal(val.S)
 	if c.Kind == KindNumber || c.Kind == KindBool {
 		if _, err := strconv.ParseFloat(val.S, 64); err == nil {
 			lit = val.S
 		}
 	}
-	return c.Name + op + lit
+	return name + op + lit
 }
 
 // sortBy cambia el orden por la columna c: ascendente, descendente, sin orden.
 func (m *Model) sortBy(v *tableView, c int) tea.Cmd {
-	name := v.schema.Columns[c].Name
+	name := m.o.Source.Ident(v.schema.Columns[c].Name)
 	sc, desc := v.sortState()
 	switch {
 	case sc == c && !desc:
@@ -938,7 +955,7 @@ func (m *Model) followCell(v *tableView) tea.Cmd {
 		m.notify("El valor es NULL: no apunta a ninguna fila", toastInfo)
 		return nil
 	}
-	return m.follow(c.Ref.Table, condFor(Column{Name: c.Ref.Column, Kind: c.Kind}, val, false))
+	return m.follow(c.Ref.Table, m.condFor(Column{Name: c.Ref.Column, Kind: c.Kind}, val, false))
 }
 
 func (m *Model) copy(text, what string) tea.Cmd {

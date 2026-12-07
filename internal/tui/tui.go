@@ -19,6 +19,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/Abdiel130/sqlark/internal/config"
+	"github.com/Abdiel130/sqlark/internal/data"
 	"github.com/Abdiel130/sqlark/internal/theme"
 	"github.com/Abdiel130/sqlark/internal/tui/dbview"
 	"github.com/Abdiel130/sqlark/internal/tui/fx"
@@ -245,10 +246,9 @@ func (m *model) openDB() tea.Cmd {
 	if !ok {
 		return nil
 	}
+	src, demo := source(req)
 	m.db = dbview.New(m.th, dbview.Options{
-		// Por ahora la vista muestra datos de ejemplo: la lectura real de
-		// filas y estructura llega con la siguiente fase del motor.
-		Source:     dbview.NewDemoSource(35 * time.Millisecond),
+		Source:     src,
 		Prefs:      m.prefs,
 		Conn:       req.Conn,
 		Database:   req.Database,
@@ -256,7 +256,7 @@ func (m *model) openDB() tea.Cmd {
 		Server:     req.Server,
 		ReadOnly:   req.ReadOnly,
 		Production: req.Production,
-		Demo:       true,
+		Demo:       demo,
 		Table:      req.Table,
 	})
 	m.db.Resize(m.w, m.h)
@@ -264,11 +264,23 @@ func (m *model) openDB() tea.Cmd {
 	return m.db.Init()
 }
 
+// source es de donde lee la vista: la base real con el motor de datos o, si
+// no hay conexión abierta (o el motor no consulta datos), la demostración.
+func source(req home.OpenRequest) (dbview.Source, bool) {
+	if req.Live != nil {
+		if db, err := data.Open(req.Live, req.Info, req.Database, req.ReadOnly); err == nil {
+			return dbview.NewLiveSource(db), false
+		}
+	}
+	return dbview.NewDemoSource(35 * time.Millisecond), true
+}
+
 // afterDB vuelve a la pantalla principal si la vista de base se cerró.
 func (m *model) afterDB() {
 	if m.db == nil || !m.db.Closed() {
 		return
 	}
+	m.db.Close()
 	m.curtain = &curtain{start: time.Now(), pivot: m.home.CursorY(), anchor: m.home.CursorAnchor(), frozen: m.db.Lines()}
 	m.db = nil
 }

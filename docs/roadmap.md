@@ -18,9 +18,10 @@ Cada fase agrega capacidades al contrato de motores (ver
 | Capacidad | Fase |
 |---|---|
 | `databases`, `tables` | 0 ✔ |
-| `columns`, `primary-key`, `query` (streaming + paginación), `tx` | 1 |
-| `edit` (BuildUpdate/Insert/Delete en el Dialect), `keywords` | 1 |
-| `indexes`, `foreign-keys`, `ddl` | 3 |
+| `schema` (columnas, llave primaria, índices, llaves foráneas, DDL) | 1 ✔ |
+| `query` (lectura por partes, ejecución, transacciones) | 1 ✔ |
+| Edición transaccional, consola SQL y vista previa de escrituras (motor de datos común, sin SQL en los adaptadores) | 1 ✔ |
+| `export`, `import`, `ddl` (alterar estructura) | 2–3 |
 
 ## Preguntas abiertas
 

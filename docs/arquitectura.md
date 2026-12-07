@@ -9,8 +9,9 @@ hablan con interfaces**, nunca con un motor concreto.
 └──────────────┬───────────────────────────────────────────────┘
                │ usa interfaces
 ┌──────────────▼──────────────┐  ┌───────────────────────────┐
-│ internal/config  (conexiones)│  │ features (fase 1+):       │
-│ internal/dsn     (URL→config)│  │ export, import, edición…  │
+│ internal/config  (conexiones)│  │ internal/data (datos):    │
+│ internal/dsn     (URL→config)│  │ páginas, guardado, SQL    │
+│ internal/session (sesiones)  │  │ libre y vista previa      │
 └──────────────┬──────────────┘  └─────────────┬─────────────┘
                │                                │
 ┌──────────────▼────────────────────────────────▼─────────────┐
@@ -31,11 +32,13 @@ hablan con interfaces**, nunca con un motor concreto.
 | `internal/tui/fx` | Piezas comunes de movimiento y composición: lienzo de celdas, curvas de suavizado, horizonte de marca, superposición de ventanas. |
 | `internal/tui/splash` | Pantalla de arranque animada («amanecer»). |
 | `internal/tui/home` | Pantalla principal: árbol de conexiones (leído y guardado en `connections.toml`), conexiones vivas con sus bases y tablas, detalle y ventanas para agregar, mover y quitar. |
-| `internal/tui/dbview` | Vista de base: pestañas de trabajo (cada una, una tabla con su filtro y posición) con espacio de trabajo que se guarda al salir, lista de tablas ordenable (uso, recientes, frecuentes, a-z, propio; fijadas), rejilla de datos editable con cambios pendientes (compartidos por las pestañas de la misma tabla) y columnas elegidas para copiar, estructura (columnas, índices, relaciones, DDL, info) y barra de consulta. Lee y escribe solo a través de su interfaz `Source`; por ahora la implementa una base de ejemplo en memoria. |
+| `internal/tui/dbview` | Vista de base: pestañas de trabajo (cada una, una tabla con su filtro y posición) con espacio de trabajo que se guarda al salir, lista de tablas ordenable (uso, recientes, frecuentes, a-z, propio; fijadas), rejilla de datos editable con cambios pendientes (compartidos por las pestañas de la misma tabla) y columnas elegidas para copiar, estructura (columnas, índices, relaciones, DDL, info) y barra de consulta. Lee y escribe solo a través de su interfaz `Source`: la implementa la base real (`LiveSource`, sobre `internal/data`) y una base de ejemplo en memoria para las pruebas. Incluye la consola SQL (ejecución en segundo plano, cancelable, resultados por partes) y la vista previa de escrituras. |
 | `internal/config` | Rutas XDG; lee y guarda `connections.toml` (carpetas, grupos, conexiones) de forma atómica; historial de uso; preferencias de la interfaz (`prefs.toml`: orden y uso de tablas, espacio de trabajo de cada base); origen de contraseñas; detección de conexiones en `.env`. |
 | `internal/config/envfile` | Lector de archivos `.env` (comillas, multilínea, `${VAR}`); solo lee. |
 | `internal/session` | Motor de sesiones: resuelve lo que se pide abrir (nombre, URL o archivo), obtiene la contraseña sin guardarla, abre con el adaptador, explica los errores y mantiene las conexiones abiertas. CLI y TUI conectan solo por aquí. |
 | `internal/dsn` | Convierte URL o ruta de archivo en `driver.ConnConfig`. Solo consulta el registro. |
+| `internal/data` | Motor de datos, común a todos los motores: páginas de una tabla (con conteo acotado), guardado de cambios en una transacción, SQL libre (clasificar, ejecutar por partes, guiones en una transacción) y vista previa de escrituras. Solo usa el contrato y el `Dialect`. |
+| `internal/data/sqltext` | Lector de SQL que respeta comillas, comentarios y bloques: parte guiones en sentencias y da las piezas para analizarlas. |
 | `internal/driver` | El contrato: interfaces, `Info`, `Status`, capacidades, errores, registro. |
 | `internal/driver/drivertest` | Suite de conformidad que todo motor debe pasar. |
 | `internal/driver/sqlbase` | Base común de los adaptadores sobre `database/sql`: pool, ping y validación al abrir, cierre único, sesión inicial (solo lectura), consultas con errores clasificados. |
@@ -45,7 +48,7 @@ hablan con interfaces**, nunca con un motor concreto.
 
 ## Motores versionados
 
-Cada paquete con responsabilidad propia (`driver`, `cli`, `config`, `dsn` y cada
+Cada paquete con responsabilidad propia (`driver`, `cli`, `config`, `data`, `dsn` y cada
 adaptador en `drivers/`) es un **motor con versión propia** (`VERSION` embebido).
 `sqlark version` los lista; los errores de conexión incluyen la versión del
 adaptador. Detalles en [versiones.md](versiones.md).
@@ -80,8 +83,40 @@ capacidad es una interfaz pequeña que se detecta con *type assertion*:
 | Capacidad | Interfaz | Para qué |
 |---|---|---|
 | `databases` | `DatabaseLister` | Listar bases |
-| `tables` | `TableLister` | Listar tablas y vistas |
-| *futuro* `columns`, `query`, `tx`, `edit`, `ddl`… | | Grid, edición, estructura |
+| `tables` | `TableLister` | Listar tablas y vistas (con filas aproximadas y comentario) |
+| `schema` | `Describer` | Estructura de una tabla: columnas con su familia de tipo, índices, llaves foráneas (salientes y entrantes), DDL y datos generales |
+| `query` | `Querier` | Consultar por partes (`Rows.Fetch`), ejecutar y abrir transacciones |
+| *futuro* `export`, `import`, `ddl`… | | |
+
+El `Dialect` puede además implementar interfaces opcionales con reglas del
+motor; si no, se usan las del estándar: `SyntaxDialect` (comillas, comentarios
+y si el `SET` de un `UPDATE` ve lo ya asignado), `Paginator` (`LIMIT … OFFSET …`),
+`EmptyInserter` (insertar una fila solo con valores por omisión) y
+`StringQuoter` (escribir un texto literal).
+
+### Motor de datos
+
+`internal/data` hace todo lo que la interfaz necesita de los datos sin saber
+qué motor hay detrás:
+
+- **Páginas**: pide las columnas por nombre, trae una fila de más para saber
+  si hay otra página y cuenta en paralelo hasta `CountCap` filas (más allá se
+  muestra «100 000+»), así abrir una tabla enorme no espera un conteo completo.
+- **Filas por partes**: los adaptadores leen en bloques sobre un solo búfer,
+  sin una asignación por celda; los bytes se ven en hexadecimal.
+- **Guardar**: borrados, ediciones e inserciones van en una transacción; cada
+  cambio debe tocar exactamente una fila por su llave primaria o se deshace todo.
+- **SQL libre**: clasifica cada sentencia (lectura, escritura, estructura,
+  sesión), rechaza las de transacción y cambio de base, y respeta el modo solo
+  lectura. Una consulta deja el cursor abierto para leer por partes; un guion
+  corre completo en una transacción.
+- **Vista previa**: traduce una escritura a lecturas sin ejecutarla. Un
+  `UPDATE` se vuelve un `SELECT` de la llave y de cada columna antes y después
+  (con el mismo `WHERE`, uniones y límite); un `DELETE`, un `SELECT` de las
+  filas que se irían; un `INSERT`, sus valores o su `SELECT`; `TRUNCATE` y
+  `DROP`, el conteo de cada tabla. Lo que toca una tabla entera, la vacía o la
+  elimina se marca como peligroso. En modo producción la interfaz la muestra
+  siempre antes de ejecutar.
 
 El motor declara sus capacidades en `Info.Capabilities`. La UI consulta
 `Info.Has(cap)` para mostrar u ocultar acciones, y llama a helpers como

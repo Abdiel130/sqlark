@@ -102,6 +102,12 @@ var helpGroups = []struct {
 		{"c  C", "copiar celda (o las elegidas) o fila"}, {"shift+←→ m", "elegir columnas (registro: shift+↑↓)"},
 		{"+ - =", "ancho de la columna"},
 	}},
+	{"Consola SQL", [][2]string{
+		{"ctrl+e", "abrir o cerrar la consola"}, {"ctrl+r", "ejecutar la sentencia del cursor"},
+		{"f5  alt+r", "ejecutar todo (en una transacción)"}, {"ctrl+p", "vista previa de una escritura"},
+		{"esc", "cancelar lo que corre / ir a resultados"}, {"[ ]", "resultado anterior o siguiente"},
+		{"producción", "las escrituras siempre se previsualizan"},
+	}},
 	{"Ratón", [][2]string{
 		{"clic", "elegir; en un título, ordenar"}, {"doble clic", "abrir o editar"}, {"rueda", "desplazar (shift: columnas)"},
 		{"arrastrar", "ancho del panel y orden de tablas"}, {"ctrl+clic", "relación o tabla en otra pestaña"},
@@ -172,6 +178,7 @@ func (m *Model) review() tea.Cmd {
 
 // apply manda a la base los cambios pendientes de la tabla.
 func (m *Model) apply(v *tableView) tea.Cmd {
+	m.console.release()
 	changes := v.changes()
 	v.applying, v.since = true, m.now
 	v.insertedDelta = len(v.pend.inserts) - len(v.pend.deletes)
@@ -328,7 +335,7 @@ func newEditor(v *tableView, row, col int) *editor {
 	if c.Kind == KindJSON {
 		e.opts = nil
 		switch {
-		case mark == markDefault && c.Auto, val.Null:
+		case mark == markDefault && c.auto(), val.Null:
 			e.null = val.Null
 			e.area = newTextArea("")
 		default:
@@ -338,7 +345,7 @@ func newEditor(v *tableView, row, col int) *editor {
 		return e
 	}
 	switch {
-	case mark == markDefault && c.Auto:
+	case mark == markDefault && c.auto():
 		e.in = newInput("")
 	case val.Null:
 		e.null = true
@@ -403,12 +410,12 @@ func (e *editor) commit(m *Model, v *tableView) bool {
 			val = V(compact)
 		}
 	}
-	if val.Null && !c.Nullable && (!c.Auto || v.rowMark(e.row) != markAdded) {
+	if val.Null && !c.Nullable && (!c.auto() || v.rowMark(e.row) != markAdded) {
 		m.notify(c.Name+" no acepta NULL", toastWarn)
 		return false
 	}
 	_, mark := v.cell(e.row, e.col)
-	if mark == markDefault && c.Auto && val.S == "" {
+	if mark == markDefault && c.auto() && val.S == "" {
 		return true
 	}
 	v.setCell(e.row, e.col, val)
@@ -491,7 +498,7 @@ func (e *editor) next(m *Model, v *tableView, d int) {
 			}
 			return
 		}
-		if !cols[c].Auto || v.rowMark(e.row) != markAdded {
+		if cols[c].locked() == "" && (!cols[c].auto() || v.rowMark(e.row) != markAdded) {
 			break
 		}
 	}
