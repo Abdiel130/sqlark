@@ -582,7 +582,7 @@ type removeConfirm struct {
 	after func(m *Model)
 }
 
-func newRemoveConfirm(m *Model, n *Node) modal {
+func newRemoveConfirm(n *Node) modal {
 	r := &removeConfirm{}
 	switch n.Kind {
 	case KindConn:
@@ -616,7 +616,6 @@ func newRemoveConfirm(m *Model, n *Node) modal {
 		}
 		r.apply = func(f *config.File) error { return f.RemoveProject(folder, project) }
 	default:
-		m.notify("Sobre una base o una tabla no hay nada que quitar: x desconecta", toastInfo)
 		return nil
 	}
 	return r
@@ -852,6 +851,12 @@ func (helpModal) view(m *Model) (string, []string, int) {
 		row(theme.GlyphEnter, "conectar / abrir"),
 		row("x", "desconectar"),
 		row("r", "recargar bases y tablas"),
+		"",
+		sec("BASES Y TABLAS"),
+		row("c", "crear (base o tabla)"),
+		row("C", "crear base"),
+		row("e", "editar la base o tabla"),
+		row("d", "eliminar la base o tabla"),
 	}
 	right := []string{
 		sec("ORGANIZAR"),

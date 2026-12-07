@@ -55,6 +55,7 @@ func TestIntegration(t *testing.T) {
 			}
 			checkErrors(t, cfg)
 			checkReadOnly(t, cfg)
+			checkDDLFidelity(t, c.(*Conn), info.Flavor)
 		})
 	}
 }
@@ -116,6 +117,73 @@ func checkReadOnly(t *testing.T, cfg driver.ConnConfig) {
 			if !errors.As(err, &me) || me.Number != 1792 {
 				t.Fatalf("conexión %d: esperaba el error 1792 (transacción de solo lectura), fue %v", i, err)
 			}
+		}
+	})
+}
+
+// checkDDLFidelity: editar una sola cosa de una tabla con de todo (JSON,
+// fechas automáticas, enum, columna calculada, cotejamiento propio,
+// comentarios) no cambia nada más.
+func checkDDLFidelity(t *testing.T, c *Conn, flavor string) {
+	t.Run("FidelidadDDL", func(t *testing.T) {
+		ctx := context.Background()
+		exec := func(sql string) {
+			t.Helper()
+			if _, err := c.Exec(ctx, driver.Statement{SQL: sql}); err != nil {
+				t.Fatalf("%s: %v", sql, err)
+			}
+		}
+		exec("DROP TABLE IF EXISTS sqlark_fidelidad")
+		t.Cleanup(func() {
+			_, _ = c.Exec(context.Background(), driver.Statement{SQL: "DROP TABLE IF EXISTS sqlark_fidelidad"})
+		})
+		exec(`CREATE TABLE sqlark_fidelidad (
+			id INT UNSIGNED NOT NULL AUTO_INCREMENT,
+			datos JSON NULL,
+			estado ENUM('activo','baja') NOT NULL DEFAULT 'activo',
+			precio DECIMAL(10,2) NOT NULL DEFAULT 0.00 CHECK (precio >= 0),
+			nombre VARCHAR(40) COLLATE utf8mb4_bin NOT NULL DEFAULT '' COMMENT 'con comentario',
+			doble DECIMAL(12,2) GENERATED ALWAYS AS (precio * 2) VIRTUAL,
+			creado TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+			cambiado TIMESTAMP NULL DEFAULT NULL ON UPDATE CURRENT_TIMESTAMP,
+			PRIMARY KEY (id),
+			KEY ix_nombre (nombre(10))
+		) COMMENT='tabla de prueba'`)
+		old, err := c.TableDef(ctx, "", "sqlark_fidelidad")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if p, err := c.PlanTable(ctx, "", old, old.Clone()); err != nil || !p.Empty() {
+			t.Fatalf("sin cambios el plan debe ir vacío: %v\n%s", err, p.SQL())
+		}
+		// Se tocan todas las columnas (comentario nuevo): cada una se vuelve
+		// a escribir completa y debe quedar igual en lo demás.
+		def := old.Clone()
+		for i := range def.Columns {
+			def.Columns[i].Comment = "nuevo " + def.Columns[i].Name
+		}
+		def.Comment = "comentario nuevo"
+		p, err := c.PlanTable(ctx, "", old, def)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := c.ApplyPlan(ctx, p); err != nil {
+			t.Fatalf("%v\n%s", err, p.SQL())
+		}
+		got, err := c.TableDef(ctx, "", "sqlark_fidelidad")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if flavor == "mariadb" {
+			var n int
+			if err := c.Row(ctx, `SELECT COUNT(*) FROM information_schema.CHECK_CONSTRAINTS
+				WHERE CONSTRAINT_SCHEMA = DATABASE() AND TABLE_NAME = 'sqlark_fidelidad'`, nil, &n); err != nil || n != 2 {
+				t.Errorf("MariaDB debe conservar el CHECK de JSON y el de la columna: %d, %v", n, err)
+			}
+		}
+		if d := driver.Diff(def, got); !d.Empty() {
+			t.Errorf("%s: la tabla cambió más de lo pedido: %+v\nplan:\n%s\nantes: %+v\ndespués: %+v",
+				flavor, d, p.SQL(), def.Columns, got.Columns)
 		}
 	})
 }

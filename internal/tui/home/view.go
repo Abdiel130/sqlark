@@ -297,13 +297,15 @@ func (m *Model) footer() string {
 	case n == nil:
 		hints = t.Hints("a", "agregar", "/", "buscar")
 	case n.Kind == KindConn && m.state(n.Name).status == statusConnected:
-		hints = t.Hints(theme.GlyphEnter, "abrir base", "→←", "abrir/cerrar", "r", "recargar", "x", "desconectar", "e", "editar", "d", "quitar")
+		hints = t.Hints(theme.GlyphEnter, "abrir base", "→←", "abrir/cerrar", "c", "crear", "r", "recargar", "x", "desconectar", "e", "editar", "d", "quitar")
 	case n.Kind == KindConn:
 		hints = t.Hints(theme.GlyphEnter, "conectar y abrir", "→", "solo conectar", "e", "editar", "m", "mover", "d", "quitar", "a", "agregar", "/", "buscar")
+	case n.Kind == KindDatabase && m.manages(n):
+		hints = t.Hints(theme.GlyphEnter, "abrir", "→←", "tablas", "c", "tabla nueva", "C", "base nueva", "e", "editar", "d", "eliminar", "r", "recargar")
 	case n.Kind == KindDatabase:
-		hints = t.Hints(theme.GlyphEnter, "abrir", "→←", "tablas", "r", "recargar", "x", "desconectar", "/", "buscar")
+		hints = t.Hints(theme.GlyphEnter, "abrir", "→←", "tablas", "c", "tabla nueva", "r", "recargar", "x", "desconectar", "/", "buscar")
 	case n.Kind == KindTable:
-		hints = t.Hints(theme.GlyphEnter, "abrir", "r", "recargar", "x", "desconectar", "/", "buscar")
+		hints = t.Hints(theme.GlyphEnter, "abrir", "c", "tabla nueva", "e", "editar", "d", "eliminar", "r", "recargar", "x", "desconectar")
 	case n.Kind == KindFolder:
 		hints = t.Hints("→←", "abrir/cerrar", "r", "revisar de nuevo", "d", "quitar", "a", "agregar", "/", "buscar")
 	default:

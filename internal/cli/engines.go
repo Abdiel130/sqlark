@@ -8,6 +8,7 @@ import (
 	"github.com/Abdiel130/sqlark/internal/data"
 	"github.com/Abdiel130/sqlark/internal/driver"
 	"github.com/Abdiel130/sqlark/internal/dsn"
+	"github.com/Abdiel130/sqlark/internal/schema"
 	"github.com/Abdiel130/sqlark/internal/session"
 	"github.com/Abdiel130/sqlark/internal/theme"
 	"github.com/Abdiel130/sqlark/internal/tui"
@@ -31,6 +32,7 @@ var engines = []engine{
 	{"config", "conexiones guardadas (connections.toml) y origen de contraseñas", config.EngineVersion},
 	{"dsn", "interpretación de URLs y rutas de archivo", dsn.EngineVersion},
 	{"data", "motor de datos: páginas, guardado en transacción, SQL libre y vista previa", data.EngineVersion},
+	{"schema", "motor de estructura: crear, editar y eliminar bases y tablas según el modo", schema.EngineVersion},
 	{"session", "sesiones: abrir, reutilizar y cerrar conexiones; contraseñas y errores", session.EngineVersion},
 	{"theme", "identidad visual: paleta Alba, estilos, glifos y color de cada motor", theme.EngineVersion},
 	{"tunnel", "túneles SSH: llegar a bases que solo se alcanzan desde un servidor", tunnel.EngineVersion},

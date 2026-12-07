@@ -73,7 +73,8 @@ func classify(err error) error {
 La conexión incrusta `*sqlbase.DB` (que ya da `Ping`, `Close` una sola vez,
 `ErrClosed` tras cerrar y lecturas como `Strings` y `Tables`) e implementa el
 resto de `driver.Conn` y, por cada capacidad declarada, su interfaz
-(`DatabaseLister`, `TableLister`, `Describer`, `Querier`). `sqlbase.DB` ya da
+(`DatabaseLister`, `TableLister`, `Describer`, `Querier`, `TableEditor`,
+`DatabaseEditor`). `sqlbase.DB` ya da
 casi todo `Querier` (consultas por partes, ejecución y transacciones, con un
 pool por base); el adaptador aporta la consulta de `Tables`, su `Describe` y,
 en `sqlbase.Options`, cómo abrir otra base (`OpenDatabase`) y la familia de
@@ -100,6 +101,14 @@ Reglas:
   cambie (el guardado lo usa para saber que la fila existe).
 - NULL y texto vacío son distintos (`Value.Null`).
 - `QuoteIdent` debe escapar las comillas internas.
+- `TableEditor` y `DatabaseEditor` no ejecutan nada al planear: `PlanTable` y
+  `PlanDatabase` devuelven el SQL y sus avisos, y solo `ApplyPlan` lo corre.
+  Un plan sin cambios es un plan vacío. Usa `driver.Diff` para comparar
+  definiciones (respeta `Orig` para saber qué se renombró) y
+  `driver.ValidateTable` antes de armar el SQL; lo que el motor no permita
+  responde `driver.ErrInvalidDef` con una explicación para el usuario.
+- Releer una tabla recién creada con `TableDef` debe dar la misma definición
+  (la suite lo verifica al crear, editar y renombrar).
 - Nada de SQL del motor fuera de su paquete.
 - Mantén el binario sin CGO: elige drivers de Go puro.
 

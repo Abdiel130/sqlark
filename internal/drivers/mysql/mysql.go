@@ -74,14 +74,15 @@ func New() *Driver { return &Driver{} }
 // Info describe el motor.
 func (*Driver) Info() driver.Info {
 	return driver.Info{
-		Name:         "mysql",
-		Version:      EngineVersion(),
-		DisplayName:  "MySQL / MariaDB",
-		Aliases:      []string{"mariadb"},
-		Schemes:      []string{"mysql", "mariadb"},
-		DefaultPort:  DefaultPort,
-		Status:       driver.StatusStable,
-		Capabilities: []driver.Capability{driver.CapDatabases, driver.CapTables, driver.CapSchema, driver.CapQuery},
+		Name:        "mysql",
+		Version:     EngineVersion(),
+		DisplayName: "MySQL / MariaDB",
+		Aliases:     []string{"mariadb"},
+		Schemes:     []string{"mysql", "mariadb"},
+		DefaultPort: DefaultPort,
+		Status:      driver.StatusStable,
+		Capabilities: []driver.Capability{driver.CapDatabases, driver.CapTables, driver.CapSchema, driver.CapQuery,
+			driver.CapDDL, driver.CapDatabaseDDL},
 	}
 }
 

@@ -68,6 +68,19 @@ Cada conexión trabaja en uno de tres modos (en el formulario, «Modo»):
 - **Solo lectura** (`read_only = true`): no se escribe en la base. Manda sobre
   `production` si las dos están puestas.
 
+El modo también decide cómo se confirman los cambios de estructura (crear,
+editar y eliminar bases y tablas):
+
+| Acción | Lectura y escritura | Producción | Solo lectura |
+|---|---|---|---|
+| Crear o editar | se aplica directo (`ctrl+p` muestra antes el SQL) | muestra el SQL y pide `s`/`n` | no disponible |
+| Eliminar | pregunta «¿Estás seguro?» (`s`/`n`) | pide escribir el nombre exacto | no disponible |
+
+En la pantalla de conexiones, sobre una conexión abierta, una base o una
+tabla: `c` crea (una base sobre la conexión; una tabla sobre una base o
+tabla), `C` crea una base, `e` edita y `d` elimina la base o tabla
+elegida. En la vista de base, en la lista de tablas: `n`, `e` y `d`.
+
 ### Lo que guarda la interfaz
 
 La interfaz lee y escribe este mismo archivo: cada cambio (agregar, mover a un

@@ -23,7 +23,9 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/Abdiel130/sqlark/internal/config"
+	"github.com/Abdiel130/sqlark/internal/schema"
 	"github.com/Abdiel130/sqlark/internal/theme"
+	"github.com/Abdiel130/sqlark/internal/tui/ddlform"
 )
 
 // Tiempos de la vista.
@@ -59,6 +61,9 @@ type Options struct {
 	Demo bool
 	// Table abre directamente esa tabla, con el foco en los datos.
 	Table string
+	// Schema crea, edita y elimina tablas (nil: no se ofrece, como en la
+	// demostración).
+	Schema *schema.Editor
 }
 
 type focus int
@@ -128,6 +133,11 @@ type Model struct {
 
 	drag      drag
 	lastClick click
+
+	// structChanged: se creó, cambió o eliminó una tabla; selectAfter, la
+	// tabla que se elige cuando vuelva la lista.
+	structChanged bool
+	selectAfter   string
 
 	closed bool
 }
@@ -206,6 +216,9 @@ func (m *Model) Animating() bool {
 	case m.side.glow != "" && m.now.Sub(m.side.glowAt) < glowDur:
 		return true
 	case m.tabsGlowing():
+		return true
+	}
+	if d, ok := m.modal.(*ddlModal); ok && d.f.Busy() {
 		return true
 	}
 	if c := m.console; m.consoleOn && c != nil && (c.running || c.output() != nil && c.output().sheet != nil && c.output().sheet.loading) {
@@ -397,6 +410,8 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 		cmd = m.onPreview(msg)
 	case sheetMsg:
 		msg.s.onMore(msg)
+	case ddlform.Msg:
+		cmd = m.onDDL(msg)
 	}
 	m.clamp()
 	return cmd
@@ -411,6 +426,13 @@ func (m *Model) onTables(msg tablesMsg) tea.Cmd {
 	}
 	m.tables = msg.list
 	m.resort(true)
+	if name := m.selectAfter; name != "" {
+		m.selectAfter = ""
+		if m.tableInfo(name) != nil {
+			m.side.moveTo(name)
+			return m.show(name, false)
+		}
+	}
 	if !m.started {
 		m.started = true
 		if sp := m.base.Space; sp != nil && len(sp.Tabs) > 0 {

@@ -1,4 +1,4 @@
-# version=0.4.1
+# version=0.5.0
 
 # Changelog
 
@@ -8,6 +8,46 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/)
 y el proyecto usa [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [Unreleased]
+
+## [0.5.0] - 2026-12-07
+
+Ahora puedes cambiar la estructura de tus bases sin salir de sqlark: crear,
+editar y eliminar bases de datos y tablas, con sus columnas, índices y
+relaciones. Lo que se pide confirmar depende del modo de la conexión, y en
+producción siempre ves el SQL antes de aplicarlo. Las bases solo se
+administran en MySQL y MariaDB, porque en SQLite cada base es un archivo, y
+las vistas todavía no se editan.
+
+### Added
+- **Crear, editar y eliminar bases de datos**: desde la pantalla de
+  conexiones creas una base eligiendo su cotejamiento, cambias el
+  cotejamiento de una existente o la eliminas. Antes de eliminarla se te
+  avisa cuántas tablas se van con ella
+  (driver 2.3.0, adaptador mysql 1.3.0, tui 0.6.0).
+- **Editor de tablas**: creas una tabla o cambias la de una existente en un
+  solo lugar, con sus columnas, su llave primaria, sus índices, sus
+  relaciones con otras tablas y sus opciones. Si renombras una columna, el
+  cambio llega a la llave, los índices y las relaciones que la usan. Se abre
+  desde la pantalla de conexiones y desde la lista de tablas de una base
+  (driver 2.3.0, adaptador mysql 1.3.0, adaptador sqlite 1.3.0, tui 0.6.0).
+- **Cambios completos en SQLite**: cuando SQLite no permite un cambio
+  directo, como cambiar el tipo de una columna, sqlark rehace la tabla y
+  conserva sus filas, índices, disparadores y relaciones. Si algo falla, la
+  tabla queda como estaba (adaptador sqlite 1.3.0).
+- **Confirmación según el modo**: en lectura y escritura, crear y editar se
+  aplican directo y eliminar pregunta si estás seguro. En producción, crear
+  y editar muestran el SQL y piden confirmación, y para eliminar tienes que
+  escribir el nombre exacto. En solo lectura nada de esto está disponible
+  (schema 1.0.0, tui 0.6.0).
+- **Ver el SQL antes de aplicar**: en cualquier modo puedes ver el SQL que
+  se va a ejecutar, con avisos como las filas que se pierden o las tablas
+  que apuntan a la que vas a eliminar (driver 2.3.0, tui 0.6.0).
+- **Tus pestañas siguen a la tabla**: si renombras una tabla, sus pestañas,
+  lo que tenías fijado y su orden en la lista la siguen; si la eliminas, se
+  cierran sus pestañas (config 1.4.0, tui 0.6.0).
+- **Versión del motor de estructura**: la versión de sqlark muestra también
+  la del nuevo motor que decide qué cambios de estructura se permiten
+  (cli 1.4.0, schema 1.0.0).
 
 ## [0.4.1] - 2026-12-07
 

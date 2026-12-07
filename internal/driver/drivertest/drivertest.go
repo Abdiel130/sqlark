@@ -219,4 +219,7 @@ var capChecks = map[driver.Capability]func(t *testing.T, ctx context.Context, c 
 	},
 	driver.CapSchema: checkSchema,
 	driver.CapQuery:  checkQuery,
+	driver.CapDDL:    checkDDL,
+	// Bases: se crea, edita y elimina una base propia.
+	driver.CapDatabaseDDL: checkDatabaseDDL,
 }

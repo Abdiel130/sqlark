@@ -53,7 +53,7 @@ func (*Driver) Info() driver.Info {
 		Schemes:        []string{"sqlite", "sqlite3", "file"},
 		FileExtensions: []string{".db", ".sqlite", ".sqlite3", ".db3"},
 		Status:         driver.StatusStable,
-		Capabilities:   []driver.Capability{driver.CapDatabases, driver.CapTables, driver.CapSchema, driver.CapQuery},
+		Capabilities:   []driver.Capability{driver.CapDatabases, driver.CapTables, driver.CapSchema, driver.CapQuery, driver.CapDDL},
 	}
 }
 

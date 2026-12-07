@@ -90,6 +90,7 @@ var helpGroups = []struct {
 	{"Tablas", [][2]string{
 		{"/", "buscar tabla"}, {"o", "orden: inteligente, recientes, frecuentes, a-z, tuyo"}, {"p", "fijar arriba"},
 		{"K J", "mover (orden propio)"}, {"⏎", "abrir"}, {"r", "recargar lista"},
+		{"n  e  d", "crear, editar o eliminar tabla"},
 	}},
 	{"Editar", [][2]string{
 		{"⏎ e", "editar celda"}, {"n  N", "fila nueva o copia de esta"}, {"d", "marcar para borrar"},

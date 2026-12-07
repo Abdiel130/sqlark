@@ -164,6 +164,45 @@ func (b *BasePrefs) TogglePin(table string) bool {
 	return true
 }
 
+// RenameTable pasa lo que se recuerda de una tabla (fijada, uso, lugar en el
+// orden propio, cómo se ve) a su nombre nuevo.
+func (b *BasePrefs) RenameTable(old, name string) {
+	for i, t := range b.Pinned {
+		if t == old {
+			b.Pinned[i] = name
+		}
+	}
+	for i, t := range b.Custom {
+		if t == old {
+			b.Custom[i] = name
+		}
+	}
+	if u, ok := b.Usage[old]; ok {
+		delete(b.Usage, old)
+		b.Usage[name] = u
+	}
+	if v, ok := b.Views[old]; ok {
+		delete(b.Views, old)
+		b.Views[name] = v
+	}
+}
+
+// ForgetTable olvida lo que se recuerda de una tabla que ya no existe.
+func (b *BasePrefs) ForgetTable(table string) {
+	keep := func(list []string) []string {
+		out := list[:0]
+		for _, t := range list {
+			if t != table {
+				out = append(out, t)
+			}
+		}
+		return out
+	}
+	b.Pinned, b.Custom = keep(b.Pinned), keep(b.Custom)
+	delete(b.Usage, table)
+	delete(b.Views, table)
+}
+
 // PrefsStore lee y guarda las preferencias.
 type PrefsStore interface {
 	LoadPrefs() (*Prefs, error)
