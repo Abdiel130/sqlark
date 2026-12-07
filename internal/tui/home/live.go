@@ -75,6 +75,7 @@ type (
 		gen  int
 		sess *session.Session
 		err  error
+		cr   creds // lo que escribió el usuario para este intento
 	}
 	listedMsg struct {
 		name   string
@@ -87,9 +88,17 @@ type (
 	}
 )
 
-// connect abre la conexión guardada name. password, si se da, es la que
-// escribió el usuario en la ventana de contraseña.
-func (m *Model) connect(name string, password ...string) tea.Cmd {
+// creds son las contraseñas que escribió el usuario para un intento: la de
+// la base y la del túnel SSH. Solo viven en memoria; el administrador de
+// sesiones las recuerda mientras sqlark está abierto.
+type creds struct {
+	pw, sshPw       string
+	hasPw, hasSSHPw bool
+}
+
+// connect abre la conexión guardada name. cr, si se da, trae las
+// contraseñas que escribió el usuario en las ventanas de contraseña.
+func (m *Model) connect(name string, given ...creds) tea.Cmd {
 	c, ok := m.file.Connection(name)
 	if !ok {
 		return nil
@@ -103,12 +112,19 @@ func (m *Model) connect(name string, password ...string) tea.Cmd {
 		m.fail(name, err)
 		return nil
 	}
-	if len(password) > 0 {
-		t.SetPassword(password[0])
+	var cr creds
+	if len(given) > 0 {
+		cr = given[0]
+	}
+	if cr.hasSSHPw {
+		t.SetSSHPassword(cr.sshPw)
+	}
+	if cr.hasPw {
+		t.SetPassword(cr.pw)
 	} else if m.mgr.ShouldPrompt(t) {
 		// La conexión pide la contraseña al conectar: se pide antes de
 		// intentar, no después de un rechazo.
-		m.modal = newPasswordModal(name, nil)
+		m.modal = newPasswordModal(name, nil, cr)
 		return nil
 	}
 	st.gen++
@@ -119,7 +135,7 @@ func (m *Model) connect(name string, password ...string) tea.Cmd {
 	return func() tea.Msg {
 		defer cancel()
 		s, err := mgr.Open(ctx, t)
-		return connectedMsg{name: name, gen: gen, sess: s, err: err}
+		return connectedMsg{name: name, gen: gen, sess: s, err: err, cr: cr}
 	}
 }
 
@@ -137,9 +153,20 @@ func (m *Model) onConnected(msg connectedMsg) tea.Cmd {
 	}
 	st.cancel = nil
 	if msg.err != nil {
+		// Servidor SSH nuevo: se muestra su huella y el usuario decide.
+		if hk, ok := session.HostKey(msg.err); ok && !hk.Changed {
+			st.status, st.err = statusIdle, nil
+			m.modal = newTrustModal(msg.name, hk, msg.cr)
+			return nil
+		}
+		if session.NeedsSSHPassword(msg.err) {
+			st.status, st.err = statusIdle, nil
+			m.modal = newSSHPasswordModal(msg.name, msg.err, msg.cr)
+			return nil
+		}
 		if session.NeedsPassword(msg.err) {
 			st.status, st.err = statusIdle, nil
-			m.modal = newPasswordModal(msg.name, msg.err)
+			m.modal = newPasswordModal(msg.name, msg.err, msg.cr)
 			return nil
 		}
 		m.fail(msg.name, msg.err)
@@ -154,7 +181,11 @@ func (m *Model) onConnected(msg connectedMsg) tea.Cmd {
 	m.open[connID(msg.name)] = true
 	m.rebuild("")
 	srv := msg.sess.Server
-	m.notify(msg.name+" "+"conectada · "+srv.Flavor+" "+srv.Version, toastOK)
+	via := ""
+	if msg.sess.Tunnel != nil {
+		via = " · por túnel SSH"
+	}
+	m.notify(msg.name+" "+"conectada · "+srv.Flavor+" "+srv.Version+via, toastOK)
 	cmd := m.loadDatabases(msg.name)
 	m.afterConnect(msg.name)
 	return cmd

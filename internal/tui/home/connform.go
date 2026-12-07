@@ -19,6 +19,7 @@ import (
 	"github.com/Abdiel130/sqlark/internal/session"
 	"github.com/Abdiel130/sqlark/internal/theme"
 	"github.com/Abdiel130/sqlark/internal/tui/fx"
+	"github.com/Abdiel130/sqlark/internal/tunnel"
 )
 
 // Conexión manual: un formulario por campos (motor, servidor, puerto,
@@ -27,7 +28,12 @@ import (
 // servidor, dónde está y con qué usuario. ctrl+t prueba antes de guardar.
 // El mismo formulario edita una conexión guardada (e); si la conexión sale
 // de un .env, sus datos se editan en el archivo y aquí solo cambian el
-// nombre, el modo y el grupo.
+// nombre, el túnel SSH, el modo y el grupo.
+//
+// Túnel SSH: si se activa, la base se busca desde el servidor SSH (servidor
+// y puerto de la base son los que ve ese servidor) y la conexión pasa a modo
+// producción, porque así se suele llegar a las bases de producción. El modo
+// se puede cambiar.
 
 // Campos del formulario.
 const (
@@ -40,6 +46,13 @@ const (
 	fFile
 	fPwMode
 	fPwValue
+	fSSH
+	fSSHHost
+	fSSHPort
+	fSSHUser
+	fSSHKey
+	fSSHPwMode
+	fSSHPwValue
 	fMode
 	fGroup
 )
@@ -52,6 +65,11 @@ const (
 )
 
 var pwModes = []string{"Pedir al conectar", "Variable de entorno", "Comando"}
+
+// sshPwModes son las formas de entrar al servidor SSH (mismo orden que
+// pwModes): sin origen se usan la llave y el agente, y si el servidor pide
+// contraseña se pregunta al conectar.
+var sshPwModes = []string{"Llave o agente; si no, pedir", "Variable de entorno", "Comando"}
 
 // Modos de trabajo de la conexión.
 const (
@@ -74,7 +92,7 @@ func modeOf(c config.Connection) int {
 	switch {
 	case c.ReadOnly:
 		return modeReadOnly
-	case c.Production:
+	case c.IsProduction():
 		return modeProduction
 	}
 	return modeWrite
@@ -94,6 +112,14 @@ type connForm struct {
 	mode                                            int // modeWrite, modeProduction o modeReadOnly
 	group                                           int // índice en los grupos (0 = sin grupo)
 
+	// Túnel SSH.
+	ssh                                           bool
+	sshHost, sshPort, sshUser, sshKey, sshPwValue field
+	sshPwMode                                     int
+	// modeAuto: el modo producción lo puso el túnel (no el usuario); si se
+	// quita el túnel, vuelve a lectura y escritura.
+	modeAuto bool
+
 	focus int // índice en fields()
 	err   string
 
@@ -108,13 +134,17 @@ type connForm struct {
 	testGen  int
 	testOK   bool
 	testText string
+	// hostKey es el servidor SSH nuevo que encontró la prueba: ctrl+y
+	// confía en él y vuelve a probar.
+	hostKey *tunnel.HostKeyError
 }
 
 // testedMsg es el resultado de probar la conexión del formulario.
 type testedMsg struct {
-	gen  int
-	ok   bool
-	text string
+	gen     int
+	ok      bool
+	text    string
+	hostKey *tunnel.HostKeyError
 }
 
 func newConnForm(m *Model) *connForm {
@@ -124,6 +154,10 @@ func newConnForm(m *Model) *connForm {
 		user:     field{placeholder: "usuario"},
 		database: field{placeholder: "vacío: se listan todas"},
 		file:     field{placeholder: "~/datos/app.sqlite"},
+		sshHost:  field{placeholder: "servidor o alias de ~/.ssh/config"},
+		sshPort:  field{placeholder: "22"},
+		sshUser:  field{placeholder: "el del archivo SSH o el tuyo"},
+		sshKey:   field{placeholder: "vacío: agente y llaves de ~/.ssh"},
 	}
 	for _, d := range driver.All() {
 		f.engines = append(f.engines, d.Info())
@@ -171,6 +205,20 @@ func newEditForm(m *Model, c config.Connection) *connForm {
 	f.editing, f.orig, f.fromEnv = c.Name, c, c.FromEnv()
 	f.name.value = c.Name
 	f.mode = modeOf(c)
+	if c.SSH != nil {
+		f.ssh = true
+		f.sshHost.value, f.sshUser.value, f.sshKey.value = c.SSH.Host, c.SSH.User, c.SSH.Key
+		if c.SSH.Port != 0 {
+			f.sshPort.value = strconv.Itoa(c.SSH.Port)
+		}
+		switch {
+		case c.SSH.PasswordEnv != "":
+			f.sshPwMode, f.sshPwValue.value = pwEnv, c.SSH.PasswordEnv
+		case c.SSH.PasswordCmd != "":
+			f.sshPwMode, f.sshPwValue.value = pwCmd, c.SSH.PasswordCmd
+		}
+	}
+	f.sshPwPlaceholder()
 	f.group = 0
 	for i, g := range m.ws.Groups {
 		if g.Name == c.Group {
@@ -208,6 +256,41 @@ func newEditForm(m *Model, c config.Connection) *connForm {
 	return f
 }
 
+// sshPwPlaceholder pone el ejemplo del campo de contraseña SSH según el modo.
+func (f *connForm) sshPwPlaceholder() {
+	f.sshPwValue.placeholder = "nombre de la variable, p. ej. PROD_SSH_PASSWORD"
+	if f.sshPwMode == pwCmd {
+		f.sshPwValue.placeholder = "por ejemplo: pass show ssh/prod"
+	}
+}
+
+// toggleSSH activa o quita el túnel. Al activarlo, una conexión de lectura y
+// escritura pasa a producción; al quitarlo, vuelve si el cambio lo hizo el
+// túnel.
+func (f *connForm) toggleSSH() {
+	f.ssh = !f.ssh
+	switch {
+	case f.ssh && f.mode == modeWrite:
+		f.mode, f.modeAuto = modeProduction, true
+	case !f.ssh && f.modeAuto:
+		f.mode, f.modeAuto = modeWrite, false
+	}
+	f.testText, f.hostKey = "", nil
+}
+
+// sshFields son los campos del túnel visibles.
+func (f *connForm) sshFields() []int {
+	out := []int{fSSH}
+	if !f.ssh {
+		return out
+	}
+	out = append(out, fSSHHost, fSSHPort, fSSHUser, fSSHKey, fSSHPwMode)
+	if f.sshPwMode != pwAsk {
+		out = append(out, fSSHPwValue)
+	}
+	return out
+}
+
 // pwPlaceholder pone el ejemplo del campo de contraseña según el modo.
 func (f *connForm) pwPlaceholder() {
 	f.pwValue.placeholder = "nombre de la variable, p. ej. VENTAS_DB_PASSWORD"
@@ -219,7 +302,8 @@ func (f *connForm) pwPlaceholder() {
 // fields son los campos visibles, en orden, según el motor y la contraseña.
 func (f *connForm) fields() []int {
 	if f.fromEnv {
-		return []int{fName, fMode, fGroup}
+		out := append([]int{fName}, f.sshFields()...)
+		return append(out, fMode, fGroup)
 	}
 	out := []int{fName, fEngine}
 	if f.info().FileBased() {
@@ -229,6 +313,7 @@ func (f *connForm) fields() []int {
 		if f.pwMode != pwAsk {
 			out = append(out, fPwValue)
 		}
+		out = append(out, f.sshFields()...)
 	}
 	return append(out, fMode, fGroup)
 }
@@ -268,6 +353,16 @@ func (f *connForm) text(id int) *field {
 		return &f.file
 	case fPwValue:
 		return &f.pwValue
+	case fSSHHost:
+		return &f.sshHost
+	case fSSHPort:
+		return &f.sshPort
+	case fSSHUser:
+		return &f.sshUser
+	case fSSHKey:
+		return &f.sshKey
+	case fSSHPwValue:
+		return &f.sshPwValue
 	}
 	return nil
 }
@@ -287,6 +382,8 @@ func (f *connForm) update(m *Model, k tea.KeyPressMsg) (bool, tea.Cmd) {
 		return f.save(m)
 	case "ctrl+t":
 		return false, f.test(m)
+	case "ctrl+y":
+		return false, f.trustHost(m)
 	case "enter":
 		if f.focus == len(f.fields())-1 {
 			return f.save(m)
@@ -319,6 +416,17 @@ func (f *connForm) update(m *Model, k tea.KeyPressMsg) (bool, tea.Cmd) {
 		case fMode:
 			n := len(connModes)
 			f.mode = (f.mode + d + n) % n
+			f.modeAuto = false
+			return false, nil
+		case fSSH:
+			f.toggleSSH()
+			return false, nil
+		case fSSHPwMode:
+			n := len(sshPwModes)
+			f.sshPwMode = (f.sshPwMode + d + n) % n
+			f.sshPwValue = field{}
+			f.sshPwPlaceholder()
+			f.testText = ""
 			return false, nil
 		}
 		if k.String() != "space" {
@@ -329,11 +437,11 @@ func (f *connForm) update(m *Model, k tea.KeyPressMsg) (bool, tea.Cmd) {
 	if tf == nil {
 		return false, nil
 	}
-	if cur == fPort && k.Text != "" && strings.Trim(k.Text, "0123456789") != "" {
+	if (cur == fPort || cur == fSSHPort) && k.Text != "" && strings.Trim(k.Text, "0123456789") != "" {
 		return false, nil // el puerto solo lleva dígitos
 	}
 	if tf.edit(k) {
-		f.err, f.testText = "", ""
+		f.err, f.testText, f.hostKey = "", "", nil
 	}
 	return false, nil
 }
@@ -342,11 +450,11 @@ func (f *connForm) update(m *Model, k tea.KeyPressMsg) (bool, tea.Cmd) {
 // llevar ahí el cursor.
 func (f *connForm) build(m *Model, forSave bool) (config.Connection, int, error) {
 	info := f.info()
-	ro, prod := f.mode == modeReadOnly, f.mode == modeProduction
-	c := config.Connection{Name: strings.TrimSpace(f.name.value), Driver: info.Name, ReadOnly: ro, Production: prod}
+	ro := f.mode == modeReadOnly
+	c := config.Connection{Name: strings.TrimSpace(f.name.value), Driver: info.Name, ReadOnly: ro}
 	if f.fromEnv {
 		c = f.orig
-		c.Name, c.ReadOnly, c.Production, c.Group = strings.TrimSpace(f.name.value), ro, prod, ""
+		c.Name, c.ReadOnly, c.Group = strings.TrimSpace(f.name.value), ro, ""
 	} else if f.editing != "" && f.orig.Driver == info.Name {
 		c.Params = f.orig.Params // parámetros escritos a mano (tls…)
 	}
@@ -405,10 +513,78 @@ func (f *connForm) build(m *Model, forSave bool) (config.Connection, int, error)
 			c.PasswordCmd = v
 		}
 	}
+	c.Production = f.production()
+	c.SSH = nil
+	if f.ssh && (f.fromEnv || !info.FileBased()) {
+		tun, at, err := f.buildSSH()
+		if err != nil {
+			return c, at, err
+		}
+		c.SSH = tun
+	}
 	if f.group > 0 && f.group <= len(m.ws.Groups) {
 		c.Group = m.ws.Groups[f.group-1].Name
 	}
 	return c, -1, nil
+}
+
+// production es lo que se guarda en production: explícito cuando hace
+// falta, para que el archivo diga lo que se eligió (una conexión por túnel
+// es de producción si no dice lo contrario).
+func (f *connForm) production() *bool {
+	switch {
+	case f.mode == modeProduction:
+		return new(true)
+	case f.mode == modeWrite && f.ssh:
+		return new(false)
+	}
+	return nil
+}
+
+// buildSSH arma el túnel con lo escrito.
+func (f *connForm) buildSSH() (*config.SSHTunnel, int, error) {
+	t := &config.SSHTunnel{
+		Host: strings.TrimSpace(f.sshHost.value),
+		User: strings.TrimSpace(f.sshUser.value),
+	}
+	if t.Host == "" {
+		return nil, fSSHHost, errors.New("indica el servidor SSH")
+	}
+	if p := strings.TrimSpace(f.sshPort.value); p != "" {
+		port, err := strconv.Atoi(p)
+		if err != nil || port < 1 || port > 65535 {
+			return nil, fSSHPort, errors.New("el puerto SSH va de 1 a 65535")
+		}
+		t.Port = port
+	}
+	if k := strings.TrimSpace(f.sshKey.value); k != "" {
+		full := config.ExpandHome(k)
+		st, err := os.Stat(full)
+		switch {
+		case err != nil:
+			return nil, fSSHKey, errors.New("no se encontró la llave " + display(full))
+		case st.IsDir():
+			return nil, fSSHKey, errors.New(display(full) + " es una carpeta, no una llave")
+		}
+		t.Key = display(full)
+	}
+	v := strings.TrimSpace(f.sshPwValue.value)
+	switch f.sshPwMode {
+	case pwEnv:
+		if !envNameRE.MatchString(v) {
+			return nil, fSSHPwValue, errors.New("escribe el nombre de la variable (letras, números y _), no la contraseña SSH")
+		}
+		t.PasswordEnv = v
+	case pwCmd:
+		if v == "" {
+			return nil, fSSHPwValue, errors.New("escribe el comando que imprime la contraseña SSH")
+		}
+		t.PasswordCmd = v
+	}
+	if f.editing != "" && f.orig.SSH != nil {
+		t.KnownHosts = f.orig.SSH.KnownHosts // escrito a mano
+	}
+	return t, -1, nil
 }
 
 func (f *connForm) save(m *Model) (bool, tea.Cmd) {
@@ -473,17 +649,27 @@ func (f *connForm) test(m *Model) tea.Cmd {
 		f.err = errText(err)
 		return nil
 	}
-	f.err, f.testing, f.testFrom, f.testText = "", true, m.now, ""
+	f.err, f.testing, f.testFrom, f.testText, f.hostKey = "", true, m.now, "", nil
 	f.testGen++
-	gen, timeout, ask := f.testGen, m.timeout, f.pwMode == pwAsk
+	gen, timeout, ask, sshAsk := f.testGen, m.timeout, f.pwMode == pwAsk, f.sshPwMode == pwAsk
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), timeout)
 		defer cancel()
 		start := time.Now()
 		conn, err := session.Open(ctx, t, session.Options{})
 		if err != nil {
+			if hk, ok := session.HostKey(err); ok && !hk.Changed {
+				return testedMsg{gen: gen, hostKey: hk}
+			}
+			if sshAsk && session.NeedsSSHPassword(err) {
+				return testedMsg{gen: gen, ok: true, text: "El servidor SSH responde y pide contraseña: se pedirá al conectar"}
+			}
 			if ask && session.NeedsPassword(err) {
-				return testedMsg{gen: gen, ok: true, text: "El servidor responde y pide contraseña: se pedirá al conectar"}
+				via := ""
+				if t.SSH != nil {
+					via = " por el túnel SSH"
+				}
+				return testedMsg{gen: gen, ok: true, text: "La base responde" + via + " y pide contraseña: se pedirá al conectar"}
 			}
 			text := errText(err)
 			if h := t.Hint(err); h != "" {
@@ -497,7 +683,11 @@ func (f *connForm) test(m *Model) tea.Cmd {
 		if err != nil {
 			return testedMsg{gen: gen, text: errText(err)}
 		}
-		return testedMsg{gen: gen, ok: true, text: "Conectó: " + srv.Flavor + " " + srv.Version + " · " + latency(elapsed)}
+		via := "Conectó: "
+		if t.SSH != nil {
+			via = "Conectó por el túnel SSH: "
+		}
+		return testedMsg{gen: gen, ok: true, text: via + srv.Flavor + " " + srv.Version + " · " + latency(elapsed)}
 	}
 }
 
@@ -505,7 +695,22 @@ func (f *connForm) tested(msg testedMsg) {
 	if msg.gen != f.testGen {
 		return
 	}
-	f.testing, f.testOK, f.testText = false, msg.ok, msg.text
+	f.testing, f.testOK, f.testText, f.hostKey = false, msg.ok, msg.text, msg.hostKey
+}
+
+// trustHost confía en el servidor SSH nuevo que encontró la prueba (lo
+// agrega a known_hosts) y vuelve a probar.
+func (f *connForm) trustHost(m *Model) tea.Cmd {
+	if f.hostKey == nil || f.testing {
+		return nil
+	}
+	if err := f.hostKey.Trust(); err != nil {
+		f.err = "No se pudo guardar el servidor en " + display(f.hostKey.File) + ": " + err.Error()
+		return nil
+	}
+	m.notify("Servidor SSH "+f.hostKey.Address+" agregado a "+display(f.hostKey.File), toastOK)
+	f.hostKey = nil
+	return f.test(m)
 }
 
 func (f *connForm) view(m *Model) (string, []string, int) {
@@ -550,6 +755,7 @@ func (f *connForm) view(m *Model) (string, []string, int) {
 	case f.fromEnv:
 		body = append(body, wrap(t.Muted.Render, "Servidor, usuario, base y contraseña salen de "+display(f.orig.EnvFile)+": se cambian en ese archivo.", inner)...)
 		body = append(body, "")
+		body = append(body, f.sshView(m, label, input, choice, inner)...)
 	case info.FileBased():
 		body = append(body, label(fEngine, "Motor")+"     "+engine, "")
 		body = append(body, label(fFile, "Archivo"), input(fFile, inner), "")
@@ -569,6 +775,7 @@ func (f *connForm) view(m *Model) (string, []string, int) {
 			body = append(body, input(fPwValue, inner), t.Faint.Render("Un comando que imprime la contraseña (gestor de contraseñas, llavero…)."))
 		}
 		body = append(body, "")
+		body = append(body, f.sshView(m, label, input, choice, inner)...)
 	}
 	modeCol := t.P.Text
 	switch f.mode {
@@ -591,6 +798,10 @@ func (f *connForm) view(m *Model) (string, []string, int) {
 	case f.err != "":
 		body = append(body, "")
 		body = append(body, wrap(t.Danger.Render, f.err, inner)...)
+	case f.hostKey != nil:
+		body = append(body, "", t.Warn.Render(theme.GlyphWarn+" Servidor SSH nuevo: "+f.hostKey.Address))
+		body = append(body, t.Muted.Render("Huella ")+t.Text.Render(f.hostKey.KeyType()+" "+f.hostKey.Fingerprint()))
+		body = append(body, wrap(t.Faint.Render, "Confírmala con quien administra el servidor. ctrl+y confía en él (se guarda en "+display(f.hostKey.File)+") y vuelve a probar.", inner)...)
 	case f.testing:
 		body = append(body, "", t.Accent.Render(theme.Spin(m.now.Sub(f.testFrom)))+t.Text.Render(" Probando la conexión…"))
 	case f.testText != "" && f.testOK:
@@ -604,8 +815,11 @@ func (f *connForm) view(m *Model) (string, []string, int) {
 }
 
 func (f *connForm) hints(m *Model) string {
+	if f.hostKey != nil {
+		return m.th.Hints("ctrl+y", "confiar y probar", "ctrl+t", "probar", "ctrl+s", "guardar", "esc", "cancelar")
+	}
 	switch f.cur() {
-	case fEngine, fPwMode, fGroup, fMode:
+	case fEngine, fPwMode, fGroup, fMode, fSSH, fSSHPwMode:
 		return m.th.Hints("←→", "elegir", "tab", "siguiente", "ctrl+t", "probar", "ctrl+s", "guardar", "esc", "cancelar")
 	}
 	return m.th.Hints("tab", "siguiente", "ctrl+t", "probar", "ctrl+s", "guardar", "esc", "cancelar")
@@ -620,4 +834,34 @@ func upperFirst(s string) string {
 		return s
 	}
 	return strings.ToUpper(string(r[0])) + string(r[1:])
+}
+
+// sshView dibuja la sección del túnel SSH del formulario.
+func (f *connForm) sshView(m *Model, label func(int, string) string, input func(int, int) string,
+	choice func(int, string, theme.RGB) string, inner int) []string {
+	t := m.th
+	onOff := "No"
+	col := t.P.Text
+	if f.ssh {
+		onOff, col = "Sí", t.P.Red
+	}
+	out := []string{label(fSSH, "Túnel SSH") + "  " + choice(fSSH, onOff, col)}
+	if !f.ssh {
+		return append(out, t.Faint.Render("Para bases que solo se alcanzan desde un servidor."), "")
+	}
+	out = append(out, wrap(t.Faint.Render, "La base se busca desde el servidor SSH: 127.0.0.1 si está en el mismo servidor.", inner)...)
+	wHost, wPort := inner-34, 7
+	wUser := inner - wHost - wPort - 4
+	out = append(out,
+		fx.PadRight(label(fSSHHost, "Servidor SSH"), wHost+2)+fx.PadRight(label(fSSHPort, "Puerto"), wPort+2)+label(fSSHUser, "Usuario SSH"),
+		input(fSSHHost, wHost)+"  "+input(fSSHPort, wPort)+"  "+input(fSSHUser, wUser),
+		label(fSSHKey, "Llave privada (opcional)"), input(fSSHKey, inner),
+		label(fSSHPwMode, "Contraseña SSH")+"  "+choice(fSSHPwMode, sshPwModes[f.sshPwMode], t.P.Text))
+	switch f.sshPwMode {
+	case pwEnv:
+		out = append(out, input(fSSHPwValue, inner), t.Faint.Render("El nombre de la variable con la contraseña SSH o la frase de la llave."))
+	case pwCmd:
+		out = append(out, input(fSSHPwValue, inner), t.Faint.Render("Un comando que imprime la contraseña SSH o la frase de la llave."))
+	}
+	return append(out, "")
 }

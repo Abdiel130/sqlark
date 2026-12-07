@@ -20,6 +20,7 @@ import (
 	"github.com/Abdiel130/sqlark/internal/config"
 	"github.com/Abdiel130/sqlark/internal/driver"
 	"github.com/Abdiel130/sqlark/internal/dsn"
+	"github.com/Abdiel130/sqlark/internal/tunnel"
 )
 
 // Target es una conexión resuelta, lista para abrirse. Nunca expone la
@@ -34,11 +35,17 @@ type Target struct {
 	// Config es la configuración sin contraseña.
 	Config driver.ConnConfig
 	Driver driver.Driver
+	// SSH es el túnel por el que se llega a la base (nil: directo). No
+	// lleva la contraseña SSH: se resuelve al abrir.
+	SSH *tunnel.Config
 	// Warnings son avisos para el usuario (p. ej., contraseña en la URL).
 	Warnings []string
 
 	password    string
 	hasPassword bool
+
+	sshPassword    string
+	hasSSHPassword bool
 }
 
 // FromSaved resuelve una conexión guardada. Si sale de un .env, lo lee ahora.
@@ -52,7 +59,13 @@ func FromSaved(c config.Connection) (*Target, error) {
 		return nil, err
 	}
 	saved := c
-	return &Target{Key: c.Name, Label: c.Name, Saved: &saved, Config: cfg, Driver: d}, nil
+	t := &Target{Key: c.Name, Label: c.Name, Saved: &saved, Config: cfg, Driver: d}
+	if c.SSH != nil {
+		if err := t.UseSSH(tunnelConfig(*c.SSH)); err != nil {
+			return nil, fmt.Errorf("conexión %q: %w", c.Name, err)
+		}
+	}
+	return t, nil
 }
 
 // FromArg interpreta lo que escribió el usuario: el nombre de una conexión
@@ -124,6 +137,9 @@ type Error struct {
 	emptyPassword bool
 	// typedPassword: se intentó con una contraseña escrita por el usuario.
 	typedPassword bool
+	// typedSSH: el túnel se intentó con una contraseña SSH escrita por el
+	// usuario.
+	typedSSH bool
 }
 
 func (e *Error) Error() string { return fmt.Sprintf("%s: %v", e.Target.Label, e.Err) }
@@ -137,19 +153,25 @@ func (e *Error) Unwrap() error { return e.Err }
 // corregir el origen.
 func NeedsPassword(err error) bool {
 	var se *Error
-	return errors.Is(err, driver.ErrAuth) && errors.As(err, &se) && (se.emptyPassword || se.typedPassword)
+	return errors.Is(err, driver.ErrAuth) && !IsTunnelError(err) && errors.As(err, &se) && (se.emptyPassword || se.typedPassword)
 }
 
 // WrongPassword indica que el servidor rechazó una contraseña escrita por el
 // usuario.
 func WrongPassword(err error) bool {
 	var se *Error
-	return errors.Is(err, driver.ErrAuth) && errors.As(err, &se) && se.typedPassword && !se.emptyPassword
+	return errors.Is(err, driver.ErrAuth) && !IsTunnelError(err) && errors.As(err, &se) && se.typedPassword && !se.emptyPassword
 }
 
 // Hint sugiere qué revisar según la categoría del error, teniendo en cuenta
 // si la conexión es a un archivo o a un servidor.
 func (t *Target) Hint(err error) string {
+	if IsTunnelError(err) {
+		return tunnelHint(err)
+	}
+	if t.SSH != nil && errors.Is(err, driver.ErrTLS) {
+		return "por el túnel SSH la conexión ya va cifrada y el certificado no coincide con el puerto local: usa tls=preferred o skip-verify"
+	}
 	if t.Config.Path != "" {
 		switch {
 		case errors.Is(err, driver.ErrUnreachable), errors.Is(err, driver.ErrConfig):
@@ -179,6 +201,9 @@ var hints = []struct {
 // Hint sugiere qué revisar según la categoría del error ("" si no hay nada
 // útil que decir).
 func Hint(err error) string {
+	if IsTunnelError(err) {
+		return tunnelHint(err)
+	}
 	if dns, ok := errors.AsType[*net.DNSError](err); ok && dns.IsNotFound {
 		return "no existe el servidor «" + dns.Name + "»; si es el nombre de un contenedor, usa 127.0.0.1 y su puerto publicado"
 	}

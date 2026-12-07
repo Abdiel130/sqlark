@@ -4,6 +4,7 @@
 package home
 
 import (
+	"errors"
 	"strconv"
 	"strings"
 	"time"
@@ -14,6 +15,7 @@ import (
 	"github.com/Abdiel130/sqlark/internal/session"
 	"github.com/Abdiel130/sqlark/internal/theme"
 	"github.com/Abdiel130/sqlark/internal/tui/fx"
+	"github.com/Abdiel130/sqlark/internal/tunnel"
 )
 
 // modal es una ventana flotante. update devuelve true cuando la ventana se
@@ -419,21 +421,37 @@ func (s *scanModal) animating(m *Model) bool { return s.waiting || s.revealing(m
 
 // --- Contraseña --------------------------------------------------------------
 
-// passwordModal pide la contraseña cuando el servidor rechaza la conexión.
-// La contraseña solo vive en memoria mientras sqlark está abierto.
+// passwordModal pide la contraseña cuando el servidor rechaza la conexión, o
+// la del servidor SSH cuando el túnel la pide. Solo vive en memoria mientras
+// sqlark está abierto.
 type passwordModal struct {
 	conn  string
 	pw    field
 	wrong bool
 	asked bool // se pide antes de conectar (no hubo rechazo)
+	ssh   bool // es la contraseña SSH (o la frase de la llave)
+	cr    creds
 }
 
-func newPasswordModal(conn string, err error) *passwordModal {
+func newPasswordModal(conn string, err error, cr creds) *passwordModal {
 	return &passwordModal{
 		conn:  conn,
 		pw:    field{secret: true, placeholder: "contraseña"},
 		wrong: session.WrongPassword(err),
 		asked: err == nil,
+		cr:    cr,
+	}
+}
+
+// newSSHPasswordModal pide la contraseña del servidor SSH o la frase de la
+// llave.
+func newSSHPasswordModal(conn string, err error, cr creds) *passwordModal {
+	return &passwordModal{
+		conn:  conn,
+		pw:    field{secret: true, placeholder: "contraseña SSH o frase de la llave"},
+		wrong: session.WrongSSHPassword(err),
+		ssh:   true,
+		cr:    cr,
 	}
 }
 
@@ -442,7 +460,13 @@ func (p *passwordModal) update(m *Model, k tea.KeyPressMsg) (bool, tea.Cmd) {
 	case "esc":
 		return true, nil
 	case "enter":
-		return true, m.connect(p.conn, p.pw.value)
+		cr := p.cr
+		if p.ssh {
+			cr.sshPw, cr.hasSSHPw = p.pw.value, true
+		} else {
+			cr.pw, cr.hasPw = p.pw.value, true
+		}
+		return true, m.connect(p.conn, cr)
 	}
 	p.pw.edit(k)
 	return false, nil
@@ -451,6 +475,9 @@ func (p *passwordModal) update(m *Model, k tea.KeyPressMsg) (bool, tea.Cmd) {
 func (p *passwordModal) view(m *Model) (string, []string, int) {
 	t := m.th
 	const w = 62
+	if p.ssh {
+		return p.sshView(m, w)
+	}
 	var body []string
 	who := ""
 	if c, ok := m.file.Connection(p.conn); ok {
@@ -470,11 +497,79 @@ func (p *passwordModal) view(m *Model) (string, []string, int) {
 	return "Contraseña", body, w
 }
 
+func (p *passwordModal) sshView(m *Model, w int) (string, []string, int) {
+	t := m.th
+	server := p.conn
+	if c, ok := m.file.Connection(p.conn); ok && c.SSH != nil {
+		server = c.SSH.String()
+	}
+	body := []string{
+		t.Muted.Render("Contraseña SSH de ") + t.Text.Render(server) + t.Faint.Render("  "+theme.GlyphDot+"  "+p.conn),
+		p.pw.view(m, true, w-4), "",
+	}
+	if p.wrong {
+		body = append(body, t.Danger.Render("El servidor SSH la rechazó. Intenta de nuevo."))
+	} else {
+		body = append(body, wrap(t.Faint.Render, "El servidor SSH pide contraseña, o tu llave está cifrada y falta su frase. Se recuerda solo mientras sqlark esté abierto; para no escribirla, indica en la conexión una variable o un comando, o carga la llave en el agente.", w-4)...)
+	}
+	return "Túnel SSH", body, w
+}
+
 func (p *passwordModal) hints(m *Model) string {
 	return m.th.Hints(theme.GlyphEnter, "conectar", "esc", "cancelar")
 }
 
 func (p *passwordModal) animating(*Model) bool { return false }
+
+// --- Servidor SSH nuevo ------------------------------------------------------
+
+// trustModal muestra la huella de un servidor SSH que sqlark no conoce y
+// pregunta si se confía en él. Nunca se confía sin preguntar: un servidor
+// desconocido puede ser alguien haciéndose pasar por el de verdad.
+type trustModal struct {
+	conn string
+	hk   *tunnel.HostKeyError
+	cr   creds
+}
+
+func newTrustModal(conn string, hk *tunnel.HostKeyError, cr creds) *trustModal {
+	return &trustModal{conn: conn, hk: hk, cr: cr}
+}
+
+func (r *trustModal) update(m *Model, k tea.KeyPressMsg) (bool, tea.Cmd) {
+	switch k.String() {
+	case "esc", "n":
+		m.notify(r.conn+": no se conectó; el servidor SSH no es de confianza", toastInfo)
+		return true, nil
+	case "s", "y":
+		if err := r.hk.Trust(); err != nil {
+			m.fail(r.conn, errors.New("no se pudo guardar el servidor en "+display(r.hk.File)+": "+err.Error()))
+			return true, nil
+		}
+		m.notify("Servidor SSH "+r.hk.Address+" agregado a "+display(r.hk.File), toastOK)
+		return true, m.connect(r.conn, r.cr)
+	}
+	return false, nil
+}
+
+func (r *trustModal) view(m *Model) (string, []string, int) {
+	t := m.th
+	const w = 70
+	body := []string{
+		t.Muted.Render("sqlark no conoce el servidor SSH de ") + t.Text.Render(r.conn) + t.Muted.Render(":"),
+		t.Text.Render(r.hk.Address), "",
+		m.kv("Llave", t.Text.Render(r.hk.KeyType())),
+		m.kv("Huella", t.Warn.Render(r.hk.Fingerprint())), "",
+	}
+	body = append(body, wrap(t.Faint.Render, "Compárala con la que te dé quien administra el servidor. Si no coincide, alguien podría estar haciéndose pasar por él: no confíes. Al confiar se guarda en "+display(r.hk.File)+".", w-4)...)
+	return theme.GlyphWarn + " Servidor SSH nuevo", body, w
+}
+
+func (r *trustModal) hints(m *Model) string {
+	return m.th.Hints("s", "confiar y conectar", "esc", "cancelar")
+}
+
+func (r *trustModal) animating(*Model) bool { return false }
 
 // --- Quitar ------------------------------------------------------------------
 

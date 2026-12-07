@@ -11,6 +11,8 @@ import (
 	"database/sql"
 	sqldriver "database/sql/driver"
 	"errors"
+	"fmt"
+	"log/slog"
 	"net"
 	"strconv"
 	"strings"
@@ -48,7 +50,20 @@ const (
 // lectura. Funciona igual en MySQL y en MariaDB.
 const readOnlySession = "SET SESSION TRANSACTION READ ONLY"
 
-func init() { driver.Register(New()) }
+func init() {
+	// El driver de Go escribe sus avisos (p. ej. «closing bad idle
+	// connection» tras un corte de red) directo en la terminal, encima de la
+	// interfaz. Se mandan al registro de depuración.
+	_ = gomysql.SetLogger(slogLogger{})
+	driver.Register(New())
+}
+
+// slogLogger lleva los avisos del driver de Go al registro de depuración.
+type slogLogger struct{}
+
+func (slogLogger) Print(v ...any) {
+	slog.Debug("driver mysql", "msg", strings.TrimSpace(fmt.Sprint(v...)))
+}
 
 // Driver es el motor MySQL/MariaDB.
 type Driver struct{}

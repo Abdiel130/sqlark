@@ -43,11 +43,16 @@ type Conn struct {
 	// Production: se edita, pero cada guardado se revisa y confirma.
 	Production bool
 
-	PasswordFrom string   // de dónde sale la contraseña (variable, comando)
-	EnvFile      string   // .env de donde se detectó; vacío si es manual
-	EnvKeys      []string // variables del .env que se usaron
-	Project      string   // proyecto de origen, si se detectó en una carpeta
-	LastUsed     string
+	PasswordFrom string // de dónde sale la contraseña (variable, comando)
+	// SSH es el servidor SSH por el que pasa (usuario@host:puerto); vacío
+	// si conecta directo. SSHPasswordFrom, de dónde sale su contraseña.
+	SSH             string
+	SSHKey          string
+	SSHPasswordFrom string
+	EnvFile         string   // .env de donde se detectó; vacío si es manual
+	EnvKeys         []string // variables del .env que se usaron
+	Project         string   // proyecto de origen, si se detectó en una carpeta
+	LastUsed        string
 
 	// Err es el error al leer su configuración (por ejemplo, el .env ya no
 	// existe). La conexión se muestra igual para poder corregirla o quitarla.

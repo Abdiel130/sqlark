@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/Abdiel130/sqlark/internal/driver"
+	"github.com/Abdiel130/sqlark/internal/tunnel"
 )
 
 // Options configura cómo se abren las conexiones.
@@ -25,35 +26,69 @@ type Options struct {
 	// Prompt pide la contraseña cuando el servidor rechaza la conexión sin
 	// ella. nil = no se pide (la TUI la pide con su propia ventana).
 	Prompt func(ctx context.Context, t *Target) (string, error)
+	// SSHPrompt pide la contraseña SSH (o la frase de la llave) cuando el
+	// servidor SSH la pide. nil = no se pide.
+	SSHPrompt func(ctx context.Context, t *Target) (string, error)
+	// TrustHost pregunta si se confía en un servidor SSH nuevo (true: se
+	// agrega a known_hosts y se reintenta). nil = no se pregunta y Open
+	// devuelve el error; nunca se confía en silencio.
+	TrustHost func(ctx context.Context, t *Target, hk *tunnel.HostKeyError) (bool, error)
 }
 
 // Open abre la conexión de t: resuelve la contraseña, conecta y, si el
 // servidor la rechaza sin contraseña y hay Prompt, la pide y reintenta una
 // vez. Los errores vienen como *Error con su categoría y el adaptador.
+//
+// Si la conexión va por un túnel SSH, primero se abre el túnel (verificando
+// la llave del servidor) y la base se abre a través de él; el túnel se
+// cierra con la conexión.
 func Open(ctx context.Context, t *Target, o Options) (driver.Conn, error) {
 	pw, err := t.resolvePassword(ctx, o.Stdin)
 	if err != nil {
 		return nil, &Error{Target: t, Err: err}
 	}
-	c, err := open(ctx, t, pw, o)
+	var tun *tunnel.Tunnel
+	if t.SSH != nil {
+		if tun, err = openTunnel(ctx, t, o); err != nil {
+			return nil, err
+		}
+	}
+	c, err := open(ctx, t, pw, o, tun)
 	if err != nil && o.Prompt != nil && NeedsPassword(err) && !t.hasPassword {
 		pw, perr := o.Prompt(ctx, t)
 		if perr != nil {
+			closeTunnel(tun)
 			return nil, &Error{Target: t, Err: perr}
 		}
 		t.SetPassword(pw)
-		c, err = open(ctx, t, pw, o)
+		c, err = open(ctx, t, pw, o, tun)
 	}
-	return c, err
+	if err != nil {
+		closeTunnel(tun)
+		return nil, err
+	}
+	if tun != nil {
+		return &tunneledConn{Conn: c, tun: tun}, nil
+	}
+	return c, nil
 }
 
-func open(ctx context.Context, t *Target, pw string, o Options) (driver.Conn, error) {
+func closeTunnel(tun *tunnel.Tunnel) {
+	if tun != nil {
+		_ = tun.Close()
+	}
+}
+
+func open(ctx context.Context, t *Target, pw string, o Options, tun *tunnel.Tunnel) (driver.Conn, error) {
 	cfg := t.Config.Clone()
 	cfg.Password = pw
 	if o.Timeout > 0 {
 		cfg.Timeout = o.Timeout
 	}
-	slog.Debug("conectando", "destino", t.Label, "cfg", cfg)
+	if tun != nil {
+		throughTunnel(&cfg, tun)
+	}
+	slog.Debug("conectando", "destino", t.Label, "cfg", cfg, "ssh", t.SSH)
 	c, err := driver.Open(ctx, t.Driver, cfg)
 	if err != nil {
 		return nil, &Error{Target: t, Err: err, emptyPassword: pw == "", typedPassword: t.hasPassword}
@@ -64,8 +99,10 @@ func open(ctx context.Context, t *Target, pw string, o Options) (driver.Conn, er
 // Session es una conexión abierta con lo que ya se sabe de ella. Guarda en
 // memoria las listas de bases y tablas para no consultarlas a cada paso.
 type Session struct {
-	Target   *Target
-	Conn     driver.Conn
+	Target *Target
+	Conn   driver.Conn
+	// Tunnel es el túnel SSH por el que pasa (nil: conexión directa).
+	Tunnel   *tunnel.Tunnel
 	Server   driver.ServerInfo
 	Latency  time.Duration // lo que tardó en conectar
 	OpenedAt time.Time
@@ -188,6 +225,9 @@ func (m *Manager) Open(ctx context.Context, t *Target) (*Session, error) {
 	if pw, ok := m.secrets[t.Key]; ok && !t.hasPassword {
 		t.SetPassword(pw)
 	}
+	if pw, ok := m.secrets[sshKey(t.Key)]; ok && !t.hasSSHPassword {
+		t.SetSSHPassword(pw)
+	}
 	c := &call{done: make(chan struct{})}
 	m.pending[t.Key] = c
 	m.mu.Unlock()
@@ -196,13 +236,19 @@ func (m *Manager) Open(ctx context.Context, t *Target) (*Session, error) {
 
 	m.mu.Lock()
 	delete(m.pending, t.Key)
-	if c.err == nil {
+	switch {
+	case c.err == nil:
 		m.sessions[t.Key] = c.s
 		if t.hasPassword {
 			m.secrets[t.Key] = t.password
 		}
-	} else if WrongPassword(c.err) {
+		if t.hasSSHPassword {
+			m.secrets[sshKey(t.Key)] = t.sshPassword
+		}
+	case WrongPassword(c.err):
 		delete(m.secrets, t.Key)
+	case WrongSSHPassword(c.err):
+		delete(m.secrets, sshKey(t.Key))
 	}
 	m.mu.Unlock()
 	close(c.done)
@@ -221,7 +267,9 @@ func (m *Manager) open(ctx context.Context, t *Target) (*Session, error) {
 		_ = conn.Close()
 		return nil, &Error{Target: t, Err: driver.Classify(err, nil, driver.ErrUnreachable)}
 	}
-	return &Session{Target: t, Conn: conn, Server: srv, Latency: latency, OpenedAt: start}, nil
+	s := &Session{Target: t, Conn: conn, Server: srv, Latency: latency, OpenedAt: start}
+	s.Tunnel, _ = TunnelOf(conn)
+	return s, nil
 }
 
 // Get devuelve la sesión abierta de key, si existe.
@@ -270,6 +318,7 @@ func (m *Manager) ShouldPrompt(t *Target) bool {
 func (m *Manager) Forget(key string) error {
 	m.mu.Lock()
 	delete(m.secrets, key)
+	delete(m.secrets, sshKey(key))
 	m.mu.Unlock()
 	return m.Close(key)
 }
@@ -287,3 +336,6 @@ func (m *Manager) CloseAll() error {
 	}
 	return errors.Join(errs...)
 }
+
+// sshKey es la llave con que se recuerda la contraseña SSH de una conexión.
+func sshKey(key string) string { return key + "\x00ssh" }

@@ -30,9 +30,34 @@ type errPlanned struct{}
 
 func (errPlanned) Error() string { return "llegará en una fase futura" }
 
+// Wrapper es una conexión que envuelve a otra para agregarle algo sin
+// cambiar lo que hace (por ejemplo, la que pasa por un túnel SSH y lo cierra
+// al cerrarse). Las capacidades se buscan también en la conexión envuelta.
+type Wrapper interface {
+	Unwrap() Conn
+}
+
+// As busca en c, o en las conexiones que envuelve, la capacidad T
+// (DatabaseLister, Querier…). Siempre se usa en lugar de una type assertion
+// directa sobre una Conn.
+func As[T any](c Conn) (T, bool) {
+	for c != nil {
+		if v, ok := c.(T); ok {
+			return v, true
+		}
+		w, ok := c.(Wrapper)
+		if !ok {
+			break
+		}
+		c = w.Unwrap()
+	}
+	var zero T
+	return zero, false
+}
+
 // ListDatabases llama a DatabaseLister si la conexión lo implementa.
 func ListDatabases(ctx context.Context, c Conn, driverName string) ([]string, error) {
-	if l, ok := c.(DatabaseLister); ok {
+	if l, ok := As[DatabaseLister](c); ok {
 		return l.Databases(ctx)
 	}
 	return nil, Unsupported(driverName, CapDatabases)
@@ -40,7 +65,7 @@ func ListDatabases(ctx context.Context, c Conn, driverName string) ([]string, er
 
 // ListTables llama a TableLister si la conexión lo implementa.
 func ListTables(ctx context.Context, c Conn, driverName, database string) ([]TableInfo, error) {
-	if l, ok := c.(TableLister); ok {
+	if l, ok := As[TableLister](c); ok {
 		return l.Tables(ctx, database)
 	}
 	return nil, Unsupported(driverName, CapTables)
@@ -48,7 +73,7 @@ func ListTables(ctx context.Context, c Conn, driverName, database string) ([]Tab
 
 // Describe llama a Describer si la conexión lo implementa.
 func Describe(ctx context.Context, c Conn, driverName, database, table string) (*TableSchema, error) {
-	if d, ok := c.(Describer); ok {
+	if d, ok := As[Describer](c); ok {
 		return d.Describe(ctx, database, table)
 	}
 	return nil, Unsupported(driverName, CapSchema)
@@ -56,7 +81,7 @@ func Describe(ctx context.Context, c Conn, driverName, database, table string) (
 
 // QuerierOf devuelve el Querier de la conexión, o ErrUnsupported.
 func QuerierOf(c Conn, driverName string) (Querier, error) {
-	if q, ok := c.(Querier); ok {
+	if q, ok := As[Querier](c); ok {
 		return q, nil
 	}
 	return nil, Unsupported(driverName, CapQuery)

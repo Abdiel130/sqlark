@@ -69,6 +69,8 @@ colores de motor sobre el fondo y la fila seleccionada en las dos variantes.
 | `○` `●` | conexión sin conectar / conectada (en el color de su motor) |
 | `◐◓◑◒` | conectando o leyendo (el sol gira) |
 | `×` | error |
+| `▲` | aviso que pide decidir (servidor SSH nuevo) |
+| `⇄` | la conexión pasa por un túnel SSH |
 | `≡` `≈` | tabla / vista |
 | `▌` | cursor (fila seleccionada) |
 | `│` | guía de profundidad del árbol |

@@ -48,7 +48,7 @@ func Open(conn driver.Conn, info driver.Info, database string, readOnly bool) (*
 		database: database, readOnly: readOnly,
 	}
 	db.syn = driver.SyntaxOf(db.d)
-	if d, ok := conn.(driver.Describer); ok {
+	if d, ok := driver.As[driver.Describer](conn); ok {
 		db.desc = d
 	}
 	return db, nil
