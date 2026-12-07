@@ -106,7 +106,11 @@ func (m *Model) detail(w int) string {
 			t.Muted.Render(kind)+t.Faint.Render("  "+theme.GlyphDot+"  "+where),
 			"",
 		)
-		l = append(l, wrap(t.Faint.Render, "La vista de datos (columnas, filas y edición) llega en la siguiente fase.", w)...)
+		help := theme.GlyphEnter + " abre sus filas; e edita su estructura (columnas, índices y relaciones)."
+		if n.View {
+			help = theme.GlyphEnter + " abre sus filas."
+		}
+		l = append(l, wrap(t.Faint.Render, help, w)...)
 	}
 	return strings.Join(l, "\n")
 }

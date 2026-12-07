@@ -225,3 +225,16 @@ func TestEspacioDeTrabajoSeGuardaYSeLee(t *testing.T) {
 		t.Error("al no guardar el espacio, se borra")
 	}
 }
+
+func TestRenombrarYOlvidarTabla(t *testing.T) {
+	b := &config.BasePrefs{Pinned: []string{"a", "b"}, Custom: []string{"b", "a"},
+		Usage: map[string]config.TableUsage{"a": {Count: 3}}, Views: map[string]string{"a": config.ViewRecord}}
+	b.RenameTable("a", "z")
+	if !b.IsPinned("z") || b.IsPinned("a") || b.Custom[1] != "z" || b.Usage["z"].Count != 3 || b.Views["z"] != config.ViewRecord {
+		t.Fatalf("al renombrar se pierde lo recordado: %+v", b)
+	}
+	b.ForgetTable("z")
+	if b.IsPinned("z") || len(b.Custom) != 1 || len(b.Usage) != 0 || len(b.Views) != 0 {
+		t.Fatalf("al olvidar queda algo: %+v", b)
+	}
+}

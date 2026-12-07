@@ -315,6 +315,15 @@ func (m *Model) disconnect(name string, announce bool) {
 	}
 }
 
+// Reload vuelve a leer las bases y tablas de la conexión (por ejemplo,
+// después de cambiar la estructura desde la vista de base).
+func (m *Model) Reload(name string) tea.Cmd {
+	if name == "" || m.state(name).status != statusConnected {
+		return nil
+	}
+	return m.reloadConn(name)
+}
+
 // reloadConn olvida lo que se sabe de las bases y tablas y lo vuelve a leer.
 func (m *Model) reloadConn(name string) tea.Cmd {
 	st := m.state(name)

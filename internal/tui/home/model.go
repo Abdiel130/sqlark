@@ -16,8 +16,10 @@ import (
 
 	"github.com/Abdiel130/sqlark/internal/config"
 	"github.com/Abdiel130/sqlark/internal/driver"
+	"github.com/Abdiel130/sqlark/internal/schema"
 	"github.com/Abdiel130/sqlark/internal/session"
 	"github.com/Abdiel130/sqlark/internal/theme"
+	"github.com/Abdiel130/sqlark/internal/tui/ddlform"
 	"github.com/Abdiel130/sqlark/internal/tui/fx"
 )
 
@@ -95,6 +97,7 @@ type Model struct {
 	last      click           // último clic (doble clic)
 
 	open  map[string]bool      // abierto/cerrado por ID, entre reconstrucciones
+	want  string               // nodo al que irá el cursor en cuanto aparezca (tras recargar)
 	added map[string]time.Time // brillo de lo recién agregado, por ID
 	conns map[string]*connState
 }
@@ -249,6 +252,15 @@ func (m *Model) Selected() *Node {
 // refresh recalcula las filas y deja el cursor en keepID (o lo más cerca posible).
 func (m *Model) refresh(keepID string) {
 	m.rows = m.ws.flatten(m.query)
+	if m.want != "" {
+		for i, r := range m.rows {
+			if r.node != nil && r.node.ID == m.want {
+				m.cur, m.want = i, ""
+				m.scroll()
+				return
+			}
+		}
+	}
 	if keepID != "" {
 		for i, r := range m.rows {
 			if r.node != nil && r.node.ID == keepID {
@@ -350,6 +362,8 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 		if f, ok := m.modal.(*connForm); ok {
 			f.tested(msg)
 		}
+	case ddlform.Msg:
+		return m.onDDL(msg)
 	}
 	return nil
 }
@@ -393,6 +407,7 @@ func (m *Model) updateSearch(k tea.KeyPressMsg) {
 }
 
 func (m *Model) updateTree(k tea.KeyPressMsg) tea.Cmd {
+	m.want = "" // quien mueve el cursor manda
 	n := m.Selected()
 	switch k.String() {
 	case "q":
@@ -443,8 +458,17 @@ func (m *Model) updateTree(k tea.KeyPressMsg) tea.Cmd {
 		if n != nil && n.Kind == KindConn {
 			m.modal = newMovePicker(n)
 		}
+	case "c":
+		return m.createHere(n)
+	case "C":
+		return m.startDDL(n, ddlform.KindDatabase, schema.Create)
 	case "e":
-		if n != nil {
+		switch {
+		case n != nil && n.Kind == KindDatabase:
+			return m.startDDL(n, ddlform.KindDatabase, schema.Edit)
+		case n != nil && n.Kind == KindTable:
+			return m.startDDL(n, ddlform.KindTable, schema.Edit)
+		case n != nil:
 			if c, ok := m.file.Connection(m.connOf(n)); ok {
 				m.modal = newEditForm(m, *c)
 			}
@@ -456,8 +480,13 @@ func (m *Model) updateTree(k tea.KeyPressMsg) tea.Cmd {
 			m.disconnect(m.connOf(n), true)
 		}
 	case "d", "delete":
-		if n != nil {
-			m.modal = newRemoveConfirm(m, n)
+		switch {
+		case n != nil && n.Kind == KindDatabase:
+			return m.startDDL(n, ddlform.KindDatabase, schema.Drop)
+		case n != nil && n.Kind == KindTable:
+			return m.startDDL(n, ddlform.KindTable, schema.Drop)
+		case n != nil:
+			m.modal = newRemoveConfirm(n)
 		}
 	case "?":
 		m.modal = helpModal{}

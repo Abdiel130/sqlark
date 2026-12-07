@@ -13,6 +13,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/Abdiel130/sqlark/internal/config"
+	"github.com/Abdiel130/sqlark/internal/schema"
 	"github.com/Abdiel130/sqlark/internal/theme"
 	"github.com/Abdiel130/sqlark/internal/tui/fx"
 )
@@ -413,6 +414,12 @@ func (m *Model) sideKey(k tea.KeyPressMsg) tea.Cmd {
 		return m.loadTables()
 	case "space", " ":
 		m.record = !m.record
+	case "n":
+		return m.startDDL(schema.Create, "")
+	case "e":
+		return m.startDDL(schema.Edit, m.side.current())
+	case "d", "delete":
+		return m.startDDL(schema.Drop, m.side.current())
 	}
 	if cur := m.side.current(); cur != prev && cur != "" {
 		return m.show(cur, true)

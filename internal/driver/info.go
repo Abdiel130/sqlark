@@ -52,12 +52,18 @@ const (
 	// CapQuery: la conexión implementa Querier (consultas por partes,
 	// escrituras y transacciones).
 	CapQuery Capability = "query"
+	// CapDDL: la conexión implementa TableEditor (crear, editar y eliminar
+	// tablas).
+	CapDDL Capability = "ddl"
+	// CapDatabaseDDL: la conexión implementa DatabaseEditor (crear, editar y
+	// eliminar bases de datos).
+	CapDatabaseDDL Capability = "database-ddl"
 )
 
 // knownCapabilities lista las capacidades que la app entiende hoy.
 // Al agregar una capacidad nueva: declararla aquí, crear su interfaz y
 // agregar su verificación en drivertest.
-var knownCapabilities = []Capability{CapDatabases, CapTables, CapSchema, CapQuery}
+var knownCapabilities = []Capability{CapDatabases, CapTables, CapSchema, CapQuery, CapDDL, CapDatabaseDDL}
 
 // KnownCapabilities devuelve una copia de las capacidades conocidas.
 func KnownCapabilities() []Capability { return slices.Clone(knownCapabilities) }

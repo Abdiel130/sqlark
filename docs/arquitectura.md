@@ -33,6 +33,8 @@ hablan con interfaces**, nunca con un motor concreto.
 | `internal/tui/splash` | Pantalla de arranque animada («amanecer»). |
 | `internal/tui/home` | Pantalla principal: árbol de conexiones (leído y guardado en `connections.toml`), conexiones vivas con sus bases y tablas, detalle y ventanas para agregar, mover y quitar. |
 | `internal/tui/dbview` | Vista de base: pestañas de trabajo (cada una, una tabla con su filtro y posición) con espacio de trabajo que se guarda al salir, lista de tablas ordenable (uso, recientes, frecuentes, a-z, propio; fijadas), rejilla de datos editable con cambios pendientes (compartidos por las pestañas de la misma tabla) y columnas elegidas para copiar, estructura (columnas, índices, relaciones, DDL, info) y barra de consulta. Lee y escribe solo a través de su interfaz `Source`: la implementa la base real (`LiveSource`, sobre `internal/data`) y una base de ejemplo en memoria para las pruebas. Incluye la consola SQL (ejecución en segundo plano, cancelable, resultados por partes) y la vista previa de escrituras. |
+| `internal/schema` | Motor de estructura: decide qué se puede hacer según el modo de la conexión (normal, producción, solo lectura) y qué confirmación pide cada acción, y pasa al adaptador los planes de crear, editar y eliminar bases y tablas. No escribe SQL. |
+| `internal/tui/ddlform` | Ventanas de estructura, comunes a la pantalla de conexiones y a la vista de base: formulario de base, editor de tabla (columnas, índices, relaciones y opciones), vista del SQL y confirmación según el modo. |
 | `internal/config` | Rutas XDG; lee y guarda `connections.toml` (carpetas, grupos, conexiones) de forma atómica; historial de uso; preferencias de la interfaz (`prefs.toml`: orden y uso de tablas, espacio de trabajo de cada base); origen de contraseñas; detección de conexiones en `.env`. |
 | `internal/config/envfile` | Lector de archivos `.env` (comillas, multilínea, `${VAR}`); solo lee. |
 | `internal/session` | Motor de sesiones: resuelve lo que se pide abrir (nombre, URL o archivo), obtiene la contraseña sin guardarla, abre el túnel SSH si la conexión lo pide, abre con el adaptador, explica los errores y mantiene las conexiones abiertas. CLI y TUI conectan solo por aquí. |
@@ -91,7 +93,17 @@ assertion directa sobre una `Conn`):
 | `tables` | `TableLister` | Listar tablas y vistas (con filas aproximadas y comentario) |
 | `schema` | `Describer` | Estructura de una tabla: columnas con su familia de tipo, índices, llaves foráneas (salientes y entrantes), DDL y datos generales |
 | `query` | `Querier` | Consultar por partes (`Rows.Fetch`), ejecutar y abrir transacciones |
-| *futuro* `export`, `import`, `ddl`… | | |
+| `ddl` | `TableEditor` | Estructura de tablas: leer su definición editable (`TableDef`), las opciones del motor (`TableChoices`), planear crear, editar o eliminar (`PlanTable`) y aplicar el plan (`ApplyPlan`) |
+| `database-ddl` | `DatabaseEditor` | Lo mismo para bases: definición (nombre y cotejamiento), opciones, plan y aplicación |
+| *futuro* `export`, `import`… | | |
+
+La estructura va siempre en dos pasos: **planear** (el motor compara la
+definición vieja con la nueva con `driver.Diff` y arma su SQL, con avisos
+como «se eliminan 12 filas» o «se reconstruye la tabla») y **aplicar** el
+plan tal cual. Así la interfaz puede mostrar el SQL antes de ejecutarlo sin
+escribir una línea de él. Si el motor no puede cambiar algo con `ALTER`
+(SQLite), el plan reconstruye la tabla conservando filas, índices y
+disparadores.
 
 El `Dialect` puede además implementar interfaces opcionales con reglas del
 motor; si no, se usan las del estándar: `SyntaxDialect` (comillas, comentarios

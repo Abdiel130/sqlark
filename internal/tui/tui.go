@@ -20,6 +20,7 @@ import (
 
 	"github.com/Abdiel130/sqlark/internal/config"
 	"github.com/Abdiel130/sqlark/internal/data"
+	"github.com/Abdiel130/sqlark/internal/schema"
 	"github.com/Abdiel130/sqlark/internal/theme"
 	"github.com/Abdiel130/sqlark/internal/tui/dbview"
 	"github.com/Abdiel130/sqlark/internal/tui/fx"
@@ -129,6 +130,7 @@ type model struct {
 	splash  *splash.Splash // nil cuando terminó
 	home    *home.Model
 	db      *dbview.Model // nil en la pantalla principal
+	dbConn  string        // conexión de la vista de base abierta
 	curtain *curtain
 	prefs   config.PrefsStore
 	ticking bool
@@ -202,8 +204,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		if m.db != nil {
 			cmd := m.db.Update(msg)
-			m.afterDB()
-			return m, tea.Batch(cmd, m.keepTicking())
+			return m, tea.Batch(cmd, m.afterDB(), m.keepTicking())
 		}
 		cmd := m.home.Update(msg)
 		if m.home.Quit() {
@@ -216,8 +217,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		if m.db != nil {
 			cmd := m.db.Update(msg)
-			m.afterDB()
-			return m, tea.Batch(cmd, m.keepTicking())
+			return m, tea.Batch(cmd, m.afterDB(), m.keepTicking())
 		}
 		cmd := m.home.Mouse(msg)
 		return m, tea.Batch(cmd, m.openDB(), m.keepTicking())
@@ -247,6 +247,7 @@ func (m *model) openDB() tea.Cmd {
 		return nil
 	}
 	src, demo := source(req)
+	m.dbConn = req.Conn
 	m.db = dbview.New(m.th, dbview.Options{
 		Source:     src,
 		Prefs:      m.prefs,
@@ -258,6 +259,7 @@ func (m *model) openDB() tea.Cmd {
 		Production: req.Production,
 		Demo:       demo,
 		Table:      req.Table,
+		Schema:     structure(req, demo),
 	})
 	m.db.Resize(m.w, m.h)
 	m.curtain = &curtain{start: time.Now(), opening: true, pivot: req.Y, anchor: req.Anchor}
@@ -275,14 +277,30 @@ func source(req home.OpenRequest) (dbview.Source, bool) {
 	return dbview.NewDemoSource(35 * time.Millisecond), true
 }
 
+// structure es el editor de estructura de la base abierta (nil en la
+// demostración).
+func structure(req home.OpenRequest, demo bool) *schema.Editor {
+	if demo || req.Live == nil {
+		return nil
+	}
+	return schema.New(req.Live, req.Info, schema.ModeOf(req.ReadOnly, req.Production))
+}
+
 // afterDB vuelve a la pantalla principal si la vista de base se cerró.
-func (m *model) afterDB() {
+// Si en la vista se cambió la estructura, la pantalla principal vuelve a
+// leer las bases y tablas de esa conexión.
+func (m *model) afterDB() tea.Cmd {
 	if m.db == nil || !m.db.Closed() {
-		return
+		return nil
 	}
 	m.db.Close()
+	var reload tea.Cmd
+	if m.db.StructureChanged() {
+		reload = m.home.Reload(m.dbConn)
+	}
 	m.curtain = &curtain{start: time.Now(), pivot: m.home.CursorY(), anchor: m.home.CursorAnchor(), frozen: m.db.Lines()}
 	m.db = nil
+	return reload
 }
 
 // keepTicking pide el siguiente cuadro solo si hay algo animándose.
