@@ -1,4 +1,4 @@
-# version=0.4.0
+# version=0.4.1
 
 # Changelog
 
@@ -8,6 +8,15 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/)
 y el proyecto usa [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [Unreleased]
+
+## [0.4.1] - 2026-12-07
+
+### Changed
+- **Hoja de ruta al día**: la hoja de ruta muestra qué fases ya están
+  hechas y cuáles van a medias, y reúne en un solo lugar lo que falta antes
+  de la versión 1.0. Ahí quedó definido cómo se crearán, editarán y
+  eliminarán bases de datos y tablas, con confirmaciones más estrictas en
+  las conexiones de producción.
 
 ## [0.4.0] - 2026-12-07
 
