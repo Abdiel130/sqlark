@@ -101,7 +101,8 @@ var helpGroups = []struct {
 		{"/", "filtrar (where, orden, límite)"}, {"f  F  x", "filtrar, excluir este valor, quitar"},
 		{"s", "ordenar por la columna"}, {"v", "un registro a la vez (←→ filas)"}, {"space", "ficha al lado"},
 		{"c  C", "copiar celda (o las elegidas) o fila"}, {"shift+←→ m", "elegir columnas (registro: shift+↑↓)"},
-		{"+ - =", "ancho de la columna"},
+		{"+ - =", "ancho de la columna"}, {"r", "volver a leer la tabla"},
+		{"f5", "actualizar todo (sola cada minuto)"},
 	}},
 	{"Consola SQL", [][2]string{
 		{"ctrl+e", "abrir o cerrar la consola"}, {"ctrl+r", "ejecutar la sentencia del cursor"},

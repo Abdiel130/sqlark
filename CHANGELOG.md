@@ -1,4 +1,4 @@
-# version=0.5.0
+# version=0.5.1
 
 # Changelog
 
@@ -8,6 +8,24 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/)
 y el proyecto usa [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [Unreleased]
+
+## [0.5.1] - 2026-12-09
+
+### Added
+- **Actualizar los datos sin reconectar**: con f5 vuelves a leer la lista
+  de tablas, la estructura y las filas de la tabla que estás viendo, sin
+  perder tu posición. Las demás pestañas se actualizan al volver a ellas
+  (tui 0.7.0).
+- **Lectura automática de la tabla al frente**: mientras la ventana tiene
+  el foco, la tabla que ves se vuelve a leer sola cada minuto, sin
+  parpadeos ni mover el cursor. Se pausa si minimizas o cambias de ventana
+  y se pone al día en cuanto regresas; nunca interrumpe una edición ni
+  cambios sin guardar (tui 0.7.0).
+
+### Changed
+- **Las tablas ya no se quedan con datos viejos**: al regresar a una tabla
+  o pestaña leída hace rato, se vuelve a leer, y recargar con r conserva
+  la fila donde estabas y las páginas que ya habías cargado (tui 0.7.0).
 
 ## [0.5.0] - 2026-12-07
 

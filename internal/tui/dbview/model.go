@@ -102,6 +102,14 @@ type Model struct {
 	tables    []Table
 	tablesErr error
 	loadingT  bool
+	// refreshingT: la lista se vuelve a leer con f5 (sin la cascada).
+	refreshingT bool
+
+	// Lectura automática (refresh.go): polling, se encendió con Poll; blurred, la ventana no tiene el foco;
+	// pollGen descarta los turnos de un reloj anterior.
+	polling bool
+	blurred bool
+	pollGen int
 
 	side  sidebar
 	focus focus
@@ -314,6 +322,7 @@ type (
 		err    error
 		more   bool // página siguiente: se agrega a lo que ya hay
 		only   bool // solo filas (el esquema ya estaba)
+		quiet  bool // lectura automática: si falla o estorba, se conserva lo que había
 	}
 	previewMsg struct{ gen int }
 	appliedMsg struct {
@@ -338,8 +347,12 @@ func (m *Model) loadTables() tea.Cmd {
 // load pide el esquema (si falta) y la primera página de la tabla.
 func (m *Model) load(name string) tea.Cmd {
 	v := m.viewOf(name)
-	if v.loading || v.schema != nil && v.res != nil && !v.stale {
+	if v.loading || v.schema != nil && v.res != nil && !v.stale && !m.old(v) {
 		return nil
+	}
+	if v.res != nil && v.schema != nil && v.pend.count() == 0 {
+		// Ya se había leído: se vuelve a leer sin perder la posición.
+		return m.reread(v, false, !v.stale)
 	}
 	return m.query(v, false)
 }
@@ -354,6 +367,12 @@ func (m *Model) query(v *tableView, more bool) tea.Cmd {
 	}
 	gen, src, name := v.gen, m.o.Source, v.name
 	q := Query{Table: name, Where: v.where, Order: v.order, Limit: v.limit}
+	if !more && v.keepRows > q.Limit {
+		q.Limit = min(v.keepRows, maxJump)
+	}
+	v.keepRows = 0
+	quiet := v.quiet
+	v.quiet = false
 	if more && v.res != nil {
 		q.Offset = len(v.res.Rows)
 		if v.toEnd {
@@ -363,11 +382,12 @@ func (m *Model) query(v *tableView, more bool) tea.Cmd {
 			}
 		}
 	}
-	needSchema := v.schema == nil
+	needSchema := v.schema == nil || v.describe
+	v.describe = false
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), queryTimeout)
 		defer cancel()
-		msg := loadedMsg{v: v, gen: gen, more: more, only: !needSchema}
+		msg := loadedMsg{v: v, gen: gen, more: more, only: !needSchema, quiet: quiet}
 		if needSchema {
 			msg.schema, msg.err = src.Describe(ctx, name)
 			if msg.err != nil {
@@ -398,6 +418,12 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 		cmd = m.onTables(msg)
 	case loadedMsg:
 		cmd = m.onLoaded(msg)
+	case pollMsg:
+		cmd = m.onPoll(msg)
+	case tea.FocusMsg:
+		cmd = m.onFocus()
+	case tea.BlurMsg:
+		m.onBlur()
 	case previewMsg:
 		if msg.gen == m.pgen && m.table != "" && !m.consoleOn {
 			cmd = m.load(m.table)
@@ -425,7 +451,8 @@ func (m *Model) onTables(msg tablesMsg) tea.Cmd {
 		return nil
 	}
 	m.tables = msg.list
-	m.resort(true)
+	m.resort(!m.refreshingT)
+	m.refreshingT = false
 	if name := m.selectAfter; name != "" {
 		m.selectAfter = ""
 		if m.tableInfo(name) != nil {
@@ -467,6 +494,12 @@ func (m *Model) onLoaded(msg loadedMsg) tea.Cmd {
 		return nil
 	}
 	v.loading = false
+	if msg.quiet && (msg.err != nil || m.edit != nil || v.pend.count() > 0) {
+		// La lectura automática no pisa lo que el usuario empezó mientras
+		// llegaba ni cambia los datos por un error pasajero: se intenta en
+		// el siguiente turno.
+		return nil
+	}
 	if msg.schema != nil {
 		v.setSchema(msg.schema)
 	}
@@ -496,7 +529,7 @@ func (m *Model) onLoaded(msg loadedMsg) tea.Cmd {
 			}
 		}
 	} else {
-		v.res = msg.res
+		v.res, v.fetchedAt = msg.res, m.now
 		v.measure()
 		m.chooseLayout(v)
 		if v.wantRow >= 0 {
@@ -587,7 +620,7 @@ func (m *Model) show(name string, preview bool) tea.Cmd {
 	}
 	m.table = name
 	v := m.viewOf(name)
-	if v.res != nil && !v.stale {
+	if v.res != nil && !v.stale && !m.old(v) {
 		return nil
 	}
 	if !preview {
@@ -732,6 +765,8 @@ func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 		return m.toggleConsole()
 	case "ctrl+s":
 		return m.review()
+	case "f5":
+		return m.refreshAll()
 	case "1", "2", "3", "4", "5", "6":
 		m.setTab(tab(s[0] - '1'))
 		return nil

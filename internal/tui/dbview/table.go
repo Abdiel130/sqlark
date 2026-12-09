@@ -35,6 +35,14 @@ type tableView struct {
 	since    time.Time
 	gen      int
 
+	// Refresco (refresh.go): cuándo llegaron las filas; keepRows, cuántas
+	// pedir en la siguiente lectura para no perder la posición; describe,
+	// volver a leer la estructura; quiet, la pidió la lectura automática.
+	fetchedAt time.Time
+	keepRows  int
+	describe  bool
+	quiet     bool
+
 	// Filtro aplicado y sus borradores en la barra.
 	where, order string
 	limit        int
