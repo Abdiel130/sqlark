@@ -9,8 +9,8 @@ require (
 	github.com/charmbracelet/x/ansi v0.12.0
 	github.com/go-sql-driver/mysql v1.11.0
 	github.com/spf13/cobra v1.10.2
-	golang.org/x/crypto v0.57.0
-	golang.org/x/sync v0.24.0
+	golang.org/x/crypto v0.60.0
+	golang.org/x/sync v0.25.0
 	golang.org/x/term v0.48.0
 	modernc.org/sqlite v1.64.0
 )
