@@ -61,6 +61,10 @@ type Options struct {
 	// Family deduce la familia de un tipo de columna de un resultado (nil:
 	// GuessFamily).
 	Family func(dbType string) driver.Family
+	// KeepSessions: al cerrar una sesión (Session) su conexión vuelve al
+	// pool en lugar de descartarse. Solo para bases que viven en la conexión
+	// (en memoria), donde descartarla perdería los datos.
+	KeepSessions bool
 }
 
 // Open configura el pool, hace ping y corre Check. Si algo falla cierra el
@@ -88,7 +92,7 @@ func Open(ctx context.Context, db *sql.DB, o Options) (*DB, error) {
 	}
 	return &DB{
 		db: db, classify: o.Classify, pool: o.Pool, database: o.Database,
-		openDB: o.OpenDatabase, family: family,
+		openDB: o.OpenDatabase, family: family, keepSessions: o.KeepSessions,
 	}, nil
 }
 
@@ -101,6 +105,8 @@ type DB struct {
 	database string
 	openDB   func(string) (*sql.DB, error)
 	family   func(string) driver.Family
+
+	keepSessions bool
 
 	mu    sync.Mutex
 	extra map[string]*sql.DB // pools de otras bases, abiertos al usarse

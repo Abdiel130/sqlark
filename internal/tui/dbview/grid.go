@@ -691,6 +691,8 @@ func (m *Model) gridKey(k tea.KeyPressMsg) tea.Cmd {
 		return m.copy(m.rowTSV(v, v.row, nil), "fila completa")
 	case "m":
 		v.toggleSel(v.col)
+	case "E":
+		return m.startExport(v.name, "")
 	case ">", "ctrl+enter", "alt+enter":
 		return m.followCell(v)
 	case "<", "backspace":

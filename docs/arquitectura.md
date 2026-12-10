@@ -26,7 +26,7 @@ hablan con interfaces**, nunca con un motor concreto.
 | Paquete | Responsabilidad |
 |---|---|
 | `cmd/sqlark` | Punto de entrada; maneja señales (`Ctrl+C` cancela). |
-| `internal/cli` | Subcomandos (`ping`, `ls`, `drivers`, `conn`, `version`); sin argumentos abre la TUI. |
+| `internal/cli` | Subcomandos (`ping`, `ls`, `drivers`, `conn`, `import`, `export`, `version`); sin argumentos abre la TUI. |
 | `internal/theme` | Identidad visual: paleta «Alba» (oscura y clara), estilos semánticos, glifos y color de cada motor. Ver [identidad.md](identidad.md). |
 | `internal/tui` | Interfaz interactiva: orquesta el arranque y la pantalla principal, el reloj de animaciones y el tema según el fondo. |
 | `internal/tui/fx` | Piezas comunes de movimiento y composición: lienzo de celdas, curvas de suavizado, horizonte de marca, superposición de ventanas. |
@@ -34,6 +34,9 @@ hablan con interfaces**, nunca con un motor concreto.
 | `internal/tui/home` | Pantalla principal: árbol de conexiones (leído y guardado en `connections.toml`), conexiones vivas con sus bases y tablas, detalle y ventanas para agregar, mover y quitar. |
 | `internal/tui/dbview` | Vista de base: pestañas de trabajo (cada una, una tabla con su filtro y posición) con espacio de trabajo que se guarda al salir, lista de tablas ordenable (uso, recientes, frecuentes, a-z, propio; fijadas), rejilla de datos editable con cambios pendientes (compartidos por las pestañas de la misma tabla) y columnas elegidas para copiar, estructura (columnas, índices, relaciones, DDL, info) y barra de consulta. Lee y escribe solo a través de su interfaz `Source`: la implementa la base real (`LiveSource`, sobre `internal/data`) y una base de ejemplo en memoria para las pruebas. Incluye la consola SQL (ejecución en segundo plano, cancelable, resultados por partes) y la vista previa de escrituras. |
 | `internal/schema` | Motor de estructura: decide qué se puede hacer según el modo de la conexión (normal, producción, solo lectura) y qué confirmación pide cada acción, y pasa al adaptador los planes de crear, editar y eliminar bases y tablas. No escribe SQL. |
+| `internal/transfer` | Motor de importar y exportar, común a todos los motores: carga guiones `.sql` (también `.sql.gz`) sentencia por sentencia en una sesión fija, con avance, cancelación y opción de seguir tras un error; respalda bases o tablas a SQL (lo escribe el adaptador con su `Dumper`) y exporta tablas o consultas a CSV o JSON. Decide la confirmación según el modo (en producción se escribe el nombre de la base o de la conexión). |
+| `internal/transfer/script` | Lector de guiones por partes: respeta comillas, comentarios, comentarios condicionales y `DELIMITER`, y cuenta líneas y bytes para el avance. |
+| `internal/tui/transferform` | Ventana de importar y exportar, común a la pantalla de conexiones (`i`, `E`) y a la vista de base (`E` en la tabla o en un resultado): ruta, formato, contenido, confirmación según el modo, avance y resumen. |
 | `internal/tui/ddlform` | Ventanas de estructura, comunes a la pantalla de conexiones y a la vista de base: formulario de base, editor de tabla (columnas, índices, relaciones y opciones), vista del SQL y confirmación según el modo. |
 | `internal/config` | Rutas XDG; lee y guarda `connections.toml` (carpetas, grupos, conexiones) de forma atómica; historial de uso; preferencias de la interfaz (`prefs.toml`: orden y uso de tablas, espacio de trabajo de cada base); origen de contraseñas; detección de conexiones en `.env`. |
 | `internal/config/envfile` | Lector de archivos `.env` (comillas, multilínea, `${VAR}`); solo lee. |
@@ -95,7 +98,8 @@ assertion directa sobre una `Conn`):
 | `query` | `Querier` | Consultar por partes (`Rows.Fetch`), ejecutar y abrir transacciones |
 | `ddl` | `TableEditor` | Estructura de tablas: leer su definición editable (`TableDef`), las opciones del motor (`TableChoices`), planear crear, editar o eliminar (`PlanTable`) y aplicar el plan (`ApplyPlan`) |
 | `database-ddl` | `DatabaseEditor` | Lo mismo para bases: definición (nombre y cotejamiento), opciones, plan y aplicación |
-| *futuro* `export`, `import`… | | |
+| `import` | `SessionOpener` | Abrir una sesión fija (`Session`: una sola conexión, con la base elegida o en la raíz del servidor) donde corre un guion completo, con sus `USE` y variables de sesión |
+| `export` | `Dumper` | Respaldo SQL de una base o de algunas tablas (`DumpScript`): estructura, datos por lotes, índices, rutinas, vistas en orden de dependencia, disparadores y eventos, en un guion que el mismo motor puede volver a cargar |
 
 La estructura va siempre en dos pasos: **planear** (el motor compara la
 definición vieja con la nueva con `driver.Diff` y arma su SQL, con avisos

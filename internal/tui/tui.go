@@ -20,12 +20,14 @@ import (
 
 	"github.com/Abdiel130/sqlark/internal/config"
 	"github.com/Abdiel130/sqlark/internal/data"
+	"github.com/Abdiel130/sqlark/internal/driver"
 	"github.com/Abdiel130/sqlark/internal/schema"
 	"github.com/Abdiel130/sqlark/internal/theme"
 	"github.com/Abdiel130/sqlark/internal/tui/dbview"
 	"github.com/Abdiel130/sqlark/internal/tui/fx"
 	"github.com/Abdiel130/sqlark/internal/tui/home"
 	"github.com/Abdiel130/sqlark/internal/tui/splash"
+	"github.com/Abdiel130/sqlark/internal/tui/transferform"
 )
 
 // frameRate es la cadencia de las animaciones.
@@ -263,6 +265,7 @@ func (m *model) openDB() tea.Cmd {
 		Demo:       demo,
 		Table:      req.Table,
 		Schema:     structure(req, demo),
+		Transfer:   exporter(req, demo),
 	})
 	m.db.Resize(m.w, m.h)
 	m.curtain = &curtain{start: time.Now(), opening: true, pivot: req.Y, anchor: req.Anchor}
@@ -290,6 +293,22 @@ func structure(req home.OpenRequest, demo bool) *schema.Editor {
 		return nil
 	}
 	return schema.New(req.Live, req.Info, schema.ModeOf(req.ReadOnly, req.Production))
+}
+
+// exporter es la base de lo que se pide al exportar desde la vista de base
+// (nil en la demostración o si el motor no exporta).
+func exporter(req home.OpenRequest, demo bool) *transferform.Request {
+	if demo || req.Live == nil || !req.Info.Has(driver.CapExport) {
+		return nil
+	}
+	return &transferform.Request{
+		Conn:       req.Live,
+		Info:       req.Info,
+		Mode:       schema.ModeOf(req.ReadOnly, req.Production),
+		Connection: req.Conn,
+		Database:   req.Database,
+		Databases:  req.Info.Has(driver.CapDatabaseDDL),
+	}
 }
 
 // afterDB vuelve a la pantalla principal si la vista de base se cerró.

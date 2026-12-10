@@ -26,6 +26,7 @@ import (
 	"github.com/Abdiel130/sqlark/internal/schema"
 	"github.com/Abdiel130/sqlark/internal/theme"
 	"github.com/Abdiel130/sqlark/internal/tui/ddlform"
+	"github.com/Abdiel130/sqlark/internal/tui/transferform"
 )
 
 // Tiempos de la vista.
@@ -64,6 +65,9 @@ type Options struct {
 	// Schema crea, edita y elimina tablas (nil: no se ofrece, como en la
 	// demostración).
 	Schema *schema.Editor
+	// Transfer es la base de lo que se pide al exportar (conexión, motor y
+	// modo); nil: no se ofrece, como en la demostración.
+	Transfer *transferform.Request
 }
 
 type focus int
@@ -227,6 +231,9 @@ func (m *Model) Animating() bool {
 		return true
 	}
 	if d, ok := m.modal.(*ddlModal); ok && d.f.Busy() {
+		return true
+	}
+	if d, ok := m.modal.(*transferModal); ok && d.f.Busy() {
 		return true
 	}
 	if c := m.console; m.consoleOn && c != nil && (c.running || c.output() != nil && c.output().sheet != nil && c.output().sheet.loading) {
@@ -438,6 +445,8 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 		msg.s.onMore(msg)
 	case ddlform.Msg:
 		cmd = m.onDDL(msg)
+	case transferform.Msg:
+		cmd = m.onTransfer(msg)
 	}
 	m.clamp()
 	return cmd

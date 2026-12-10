@@ -74,7 +74,7 @@ La conexión incrusta `*sqlbase.DB` (que ya da `Ping`, `Close` una sola vez,
 `ErrClosed` tras cerrar y lecturas como `Strings` y `Tables`) e implementa el
 resto de `driver.Conn` y, por cada capacidad declarada, su interfaz
 (`DatabaseLister`, `TableLister`, `Describer`, `Querier`, `TableEditor`,
-`DatabaseEditor`). `sqlbase.DB` ya da
+`DatabaseEditor`, `SessionOpener`, `Dumper`). `sqlbase.DB` ya da
 casi todo `Querier` (consultas por partes, ejecución y transacciones, con un
 pool por base); el adaptador aporta la consulta de `Tables`, su `Describe` y,
 en `sqlbase.Options`, cómo abrir otra base (`OpenDatabase`) y la familia de
@@ -109,6 +109,15 @@ Reglas:
   responde `driver.ErrInvalidDef` con una explicación para el usuario.
 - Releer una tabla recién creada con `TableDef` debe dar la misma definición
   (la suite lo verifica al crear, editar y renombrar).
+- `SessionOpener` (`import`) da una sola conexión fija: lo que el guion
+  cambie de la sesión (`USE`, variables) no pasa al resto del pool, y al
+  cerrarla esa conexión se descarta (`sqlbase.DB.Session` ya lo
+  resuelve).
+- `Dumper` (`export`) escribe un guion que el mismo motor vuelve a cargar
+  idéntico: tablas y datos antes que índices, rutinas, vistas (ordenadas
+  por dependencia) y disparadores; textos y binarios con `driver.Literal`.
+  La suite revisa que el respaldo describa la base; la ida y vuelta
+  completa va en las pruebas del adaptador o de `internal/transfer`.
 - Nada de SQL del motor fuera de su paquete.
 - Mantén el binario sin CGO: elige drivers de Go puro.
 

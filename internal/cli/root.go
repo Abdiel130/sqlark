@@ -101,6 +101,8 @@ de comandos.`,
 		newDriversCmd(),
 		newPingCmd(g),
 		newLsCmd(g),
+		newImportCmd(g),
+		newExportCmd(g),
 		newConnCmd(),
 	)
 	return root

@@ -11,6 +11,7 @@ import (
 	"github.com/Abdiel130/sqlark/internal/schema"
 	"github.com/Abdiel130/sqlark/internal/session"
 	"github.com/Abdiel130/sqlark/internal/theme"
+	"github.com/Abdiel130/sqlark/internal/transfer"
 	"github.com/Abdiel130/sqlark/internal/tui"
 	"github.com/Abdiel130/sqlark/internal/tunnel"
 )
@@ -35,6 +36,7 @@ var engines = []engine{
 	{"schema", "motor de estructura: crear, editar y eliminar bases y tablas según el modo", schema.EngineVersion},
 	{"session", "sesiones: abrir, reutilizar y cerrar conexiones; contraseñas y errores", session.EngineVersion},
 	{"theme", "identidad visual: paleta Alba, estilos, glifos y color de cada motor", theme.EngineVersion},
+	{"transfer", "importar y exportar: correr guiones .sql, respaldar bases y exportar a CSV o JSON", transfer.EngineVersion},
 	{"tunnel", "túneles SSH: llegar a bases que solo se alcanzan desde un servidor", tunnel.EngineVersion},
 	{"tui", "interfaz interactiva: arranque animado y pantalla de conexiones", tui.EngineVersion},
 }
