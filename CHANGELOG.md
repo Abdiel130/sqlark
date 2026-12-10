@@ -1,4 +1,4 @@
-# version=0.5.1
+# version=0.6.0
 
 # Changelog
 
@@ -8,6 +8,48 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/)
 y el proyecto usa [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [Unreleased]
+
+## [0.6.0] - 2026-12-10
+
+Ahora puedes respaldar y cargar tus bases sin salir de sqlark, desde la
+interfaz o desde la terminal. Un respaldo guarda la estructura y los datos
+de toda la base, o de las tablas que elijas, en un guion que se vuelve a
+cargar igual, con sus vistas, rutinas y disparadores. Una tabla o el
+resultado de una consulta también se pueden exportar a CSV o JSON. El
+guion se lee de la máquina donde corre sqlark: todavía no hay un
+explorador para elegirlo ni forma de subirlo desde otra computadora, y
+tampoco se importan archivos CSV.
+
+### Added
+- **Cargar un guion SQL**: eliges una base y cargas encima un archivo SQL,
+  también comprimido, o lo cargas en el servidor completo para que el
+  guion cree y use sus propias bases. Se ejecuta sentencia por sentencia
+  con su avance, puedes cancelarlo y, si algo falla, ves en qué línea
+  (driver 2.4.0, data 1.1.0, adaptador mysql 1.4.0, adaptador sqlite 1.4.0).
+- **Seguir aunque una sentencia falle**: si lo pides, la carga no se
+  detiene en el primer error y al final te muestra cuáles sentencias
+  fallaron y por qué (tui 0.8.0, cli 1.5.0).
+- **Confirmar antes de cargar**: en una conexión de producción tienes que
+  escribir el nombre de la base, o el de la conexión si cargas en el
+  servidor completo; en modo normal basta con aceptar, y en solo lectura
+  no se puede cargar nada (tui 0.8.0, cli 1.5.0).
+- **Respaldar una base o algunas tablas**: el respaldo guarda la
+  estructura y los datos, o solo una de las dos, y puede incluir la
+  creación de la base. Las vistas salen en el orden en que dependen unas
+  de otras, así que el guion se vuelve a cargar sin errores
+  (adaptador mysql 1.4.0, adaptador sqlite 1.4.0).
+- **Exportar a CSV o JSON**: una tabla o el resultado de una consulta de
+  la consola se guarda en CSV o JSON; los números salen como números y
+  los binarios en hexadecimal (tui 0.8.0, cli 1.5.0).
+- **Importar y exportar desde la interfaz**: en la pantalla de conexiones
+  importas o exportas sobre la conexión, una base o una tabla, y en la
+  vista de base exportas la tabla abierta o un resultado de la consola. Se
+  propone un archivo con la fecha, y si ya existe se te pregunta antes de
+  reemplazarlo (tui 0.8.0).
+- **Importar y exportar desde la terminal**: dos comandos nuevos hacen lo
+  mismo sin abrir la interfaz, para usarlos en tareas programadas o
+  scripts; la confirmación también se puede dar por adelantado
+  (cli 1.5.0).
 
 ## [0.5.1] - 2026-12-09
 

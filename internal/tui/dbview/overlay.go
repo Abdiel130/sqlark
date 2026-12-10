@@ -90,7 +90,7 @@ var helpGroups = []struct {
 	{"Tablas", [][2]string{
 		{"/", "buscar tabla"}, {"o", "orden: inteligente, recientes, frecuentes, a-z, tuyo"}, {"p", "fijar arriba"},
 		{"K J", "mover (orden propio)"}, {"⏎", "abrir"}, {"r", "recargar lista"},
-		{"n  e  d", "crear, editar o eliminar tabla"},
+		{"n  e  d", "crear, editar o eliminar tabla"}, {"E", "exportar la tabla (SQL, CSV o JSON)"},
 	}},
 	{"Editar", [][2]string{
 		{"⏎ e", "editar celda"}, {"n  N", "fila nueva o copia de esta"}, {"d", "marcar para borrar"},
@@ -109,6 +109,7 @@ var helpGroups = []struct {
 		{"f5  alt+r", "ejecutar todo (en una transacción)"}, {"ctrl+p", "vista previa de una escritura"},
 		{"esc", "cancelar lo que corre / ir a resultados"}, {"[ ]", "resultado anterior o siguiente"},
 		{"producción", "las escrituras siempre se previsualizan"},
+		{"E en resultados", "exportar el resultado a CSV o JSON"},
 	}},
 	{"Ratón", [][2]string{
 		{"clic", "elegir; en un título, ordenar"}, {"doble clic", "abrir o editar"}, {"rueda", "desplazar (shift: columnas)"},

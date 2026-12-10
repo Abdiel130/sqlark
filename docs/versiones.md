@@ -28,15 +28,16 @@ binario (`engine_version.go`, `EngineVersion()`). `sqlark version` muestra todos
 | Motor | Carpeta | Qué es |
 |---|---|---|
 | `driver` | `internal/driver` | Contrato de adaptadores: interfaces, capacidades, categorías de error, registro, `sqlbase` y `drivertest`. MAYOR = cambio que obliga a tocar los adaptadores. |
-| `cli` | `internal/cli` | Motor de comandos (`ping`, `ls`, `drivers`, `conn`, `version`). |
+| `cli` | `internal/cli` | Motor de comandos (`ping`, `ls`, `drivers`, `conn`, `import`, `export`, `version`). |
 | `config` | `internal/config` | Conexiones guardadas (`connections.toml`: carpetas, grupos y conexiones), historial de uso, origen de contraseñas y detección en `.env` (incluye `envfile`). MAYOR = formato del archivo. |
 | `data` | `internal/data` | Motor de datos: páginas, guardado en transacción, SQL libre y vista previa (incluye `sqltext`). |
 | `dsn` | `internal/dsn` | Interpretación de URLs y rutas de archivo. |
 | `schema` | `internal/schema` | Estructura: modos y confirmación de crear, editar y eliminar bases y tablas, y paso de los planes al adaptador. |
+| `transfer` | `internal/transfer` | Importar y exportar: carga de guiones `.sql`, respaldo SQL y exportación a CSV o JSON (incluye `script`). |
 | `session` | `internal/session` | Sesiones: abrir, reutilizar y cerrar conexiones; contraseñas y explicación de errores. |
 | `tunnel` | `internal/tunnel` | Túneles SSH: verificación de servidores conocidos, llaves, agente y contraseña, alias de `~/.ssh/config`, reenvío del puerto local y reconexión. |
 | `theme` | `internal/theme` | Identidad visual: paleta, estilos, glifos y color de cada motor. MAYOR = cambio de papeles de la paleta que obliga a tocar la interfaz. |
-| `tui` | `internal/tui` | Interfaz interactiva (incluye `fx`, `splash`, `home`, `dbview` y `ddlform`). |
+| `tui` | `internal/tui` | Interfaz interactiva (incluye `fx`, `splash`, `home`, `dbview`, `ddlform` y `transferform`). |
 | `drivers/mysql` | `internal/drivers/mysql` | Adaptador MySQL / MariaDB. |
 | `drivers/sqlite` | `internal/drivers/sqlite` | Adaptador SQLite. |
 | `drivers/postgres` | `internal/drivers/postgres` | Adaptador PostgreSQL (planeado, `0.0.0`). |

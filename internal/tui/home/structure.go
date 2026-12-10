@@ -46,13 +46,7 @@ func (m *Model) editorFor(conn string) (*schema.Editor, string) {
 	if st.sess == nil {
 		return nil, "conéctala primero (⏎)"
 	}
-	readOnly := st.sess.Target.Config.ReadOnly
-	production := false
-	if c, ok := m.file.Connection(conn); ok {
-		readOnly = readOnly || c.ReadOnly
-		production = c.IsProduction()
-	}
-	return schema.New(st.sess.Conn, st.sess.Info(), schema.ModeOf(readOnly, production)), ""
+	return schema.New(st.sess.Conn, st.sess.Info(), m.modeOf(conn)), ""
 }
 
 // databaseOf es la base del nodo: la base misma, la de una tabla o, en una

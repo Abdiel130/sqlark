@@ -228,6 +228,19 @@ type Stmt struct {
 // los cuerpos BEGIN … END de disparadores y rutinas, que llevan puntos y
 // coma adentro. Omite las sentencias vacías.
 func Split(src string, syn driver.Syntax) []Stmt {
+	out, _ := split(src, syn)
+	return out
+}
+
+// OpenBlock indica si la última sentencia de src crea un disparador o una
+// rutina cuyo cuerpo BEGIN … END sigue abierto: un ; ahí no la termina. Sirve
+// para leer un guion por partes sin cortar una rutina a la mitad.
+func OpenBlock(src string, syn driver.Syntax) bool {
+	_, open := split(src, syn)
+	return open
+}
+
+func split(src string, syn driver.Syntax) ([]Stmt, bool) {
 	toks := Scan(src, syn)
 	var out []Stmt
 	first, last := -1, -1 // primera y última pieza con sentido de la sentencia
@@ -282,8 +295,9 @@ func Split(src string, syn driver.Syntax) []Stmt {
 			block--
 		}
 	}
+	open := block > 0
 	flush()
-	return out
+	return out, open
 }
 
 func firstWord(src string, toks []Token, i int) string {

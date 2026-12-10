@@ -29,6 +29,9 @@ type Syntax struct {
 	// SequentialSet: en UPDATE … SET a = …, b = a, la segunda asignación ve
 	// el valor nuevo de a (MySQL). En el estándar ve el anterior.
 	SequentialSet bool
+	// ConditionalComments: /*! … */ no es un comentario sino SQL que el
+	// motor corre (MySQL). Una sentencia hecha solo de ellos no está vacía.
+	ConditionalComments bool
 }
 
 // SyntaxDialect es un Dialect con reglas léxicas propias.

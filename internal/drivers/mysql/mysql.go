@@ -82,7 +82,7 @@ func (*Driver) Info() driver.Info {
 		DefaultPort: DefaultPort,
 		Status:      driver.StatusStable,
 		Capabilities: []driver.Capability{driver.CapDatabases, driver.CapTables, driver.CapSchema, driver.CapQuery,
-			driver.CapDDL, driver.CapDatabaseDDL},
+			driver.CapDDL, driver.CapDatabaseDDL, driver.CapImport, driver.CapExport},
 	}
 }
 
@@ -301,7 +301,7 @@ func (Dialect) Placeholder(int) string { return "?" }
 // Syntax: backticks, barra invertida en los textos, comentarios con # y SET
 // que ve los valores ya asignados.
 func (Dialect) Syntax() driver.Syntax {
-	return driver.Syntax{Backtick: true, Backslash: true, HashComment: true, SequentialSet: true}
+	return driver.Syntax{Backtick: true, Backslash: true, HashComment: true, SequentialSet: true, ConditionalComments: true}
 }
 
 // InsertDefaults: MySQL no entiende DEFAULT VALUES.

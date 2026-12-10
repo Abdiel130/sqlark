@@ -21,6 +21,7 @@ import (
 	"github.com/Abdiel130/sqlark/internal/theme"
 	"github.com/Abdiel130/sqlark/internal/tui/ddlform"
 	"github.com/Abdiel130/sqlark/internal/tui/fx"
+	"github.com/Abdiel130/sqlark/internal/tui/transferform"
 )
 
 // Duraciones de las microanimaciones.
@@ -364,6 +365,8 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 		}
 	case ddlform.Msg:
 		return m.onDDL(msg)
+	case transferform.Msg:
+		return m.onTransfer(msg)
 	}
 	return nil
 }
@@ -473,6 +476,10 @@ func (m *Model) updateTree(k tea.KeyPressMsg) tea.Cmd {
 				m.modal = newEditForm(m, *c)
 			}
 		}
+	case "i":
+		return m.startTransfer(n, transferform.Import)
+	case "E":
+		return m.startTransfer(n, transferform.Export)
 	case "r":
 		return m.reloadNode(n)
 	case "x":

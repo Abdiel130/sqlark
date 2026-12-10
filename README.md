@@ -108,6 +108,31 @@ path = "~/datos/inventario.sqlite"
 Las contraseñas **nunca** se guardan en texto plano: sqlark rechaza el archivo si
 encuentra una. Detalles en [docs/configuracion.md](docs/configuracion.md).
 
+### Importar y exportar
+
+```sh
+sqlark export local --db app -o app.sql.gz          # respaldo SQL de la base (estructura y datos)
+sqlark export local --db app -t clientes -o c.csv   # una tabla a CSV (o .json)
+sqlark export local --db app -q "SELECT …" -o r.json  # el resultado de una consulta
+sqlark export local --db app --no-data              # solo la estructura, a la salida estándar
+sqlark export local --db app --create-db -o app.sql # con CREATE DATABASE y USE
+sqlark import local respaldo.sql --db app_copia     # carga el guion en una base
+sqlark import local completo.sql                    # en la raíz del servidor (el guion elige sus bases)
+sqlark import local respaldo.sql --db app --continue  # sigue aunque una sentencia falle
+```
+
+El guion (`.sql` o `.sql.gz`) se lee de la máquina donde corre sqlark y se
+ejecuta sentencia por sentencia en una sola sesión, con avance y `Ctrl+C`
+para cancelar; respeta `DELIMITER`, así que carga rutinas y disparadores.
+Antes de cargar pide confirmación: en una conexión de producción hay que
+escribir el nombre de la base (o de la conexión, si se carga en la raíz);
+sin terminal se pasa con `--confirm <nombre>` o, en modo normal, con `-y`.
+Una conexión de solo lectura no permite importar.
+
+En la interfaz: `i` importa y `E` exporta desde el árbol de conexiones
+(sobre la conexión, una base o una tabla); en la vista de base, `E` exporta
+la tabla, y sobre los resultados de la consola, el resultado.
+
 ## Desarrollo
 
 ```sh

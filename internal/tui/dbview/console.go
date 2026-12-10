@@ -531,6 +531,13 @@ func (m *Model) consoleKey(k tea.KeyPressMsg) tea.Cmd {
 		case "]":
 			c.cur = min(c.cur+1, len(c.out)-1)
 			return nil
+		case "E":
+			o := c.output()
+			if o == nil || !o.stmt.Rows || o.stmt.Writes() {
+				m.notify("Se exporta el resultado de una consulta de lectura", toastInfo)
+				return nil
+			}
+			return m.startExport("", o.stmt.Text)
 		}
 		if o := c.output(); o != nil && o.sheet != nil {
 			cg := consoleLayout(m.geom().main)

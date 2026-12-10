@@ -58,12 +58,18 @@ const (
 	// CapDatabaseDDL: la conexión implementa DatabaseEditor (crear, editar y
 	// eliminar bases de datos).
 	CapDatabaseDDL Capability = "database-ddl"
+	// CapImport: la conexión implementa SessionOpener (correr un guion .sql
+	// en una sesión fija).
+	CapImport Capability = "import"
+	// CapExport: la conexión implementa SessionOpener y Dumper (respaldar
+	// una base y leer valores exactos para exportarlos).
+	CapExport Capability = "export"
 )
 
 // knownCapabilities lista las capacidades que la app entiende hoy.
 // Al agregar una capacidad nueva: declararla aquí, crear su interfaz y
 // agregar su verificación en drivertest.
-var knownCapabilities = []Capability{CapDatabases, CapTables, CapSchema, CapQuery, CapDDL, CapDatabaseDDL}
+var knownCapabilities = []Capability{CapDatabases, CapTables, CapSchema, CapQuery, CapDDL, CapDatabaseDDL, CapImport, CapExport}
 
 // KnownCapabilities devuelve una copia de las capacidades conocidas.
 func KnownCapabilities() []Capability { return slices.Clone(knownCapabilities) }

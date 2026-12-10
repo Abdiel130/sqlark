@@ -26,7 +26,8 @@ import (
 //     celda es un pedazo de él: dos reservas de memoria por bloque, no una por
 //     celda. Con miles de filas eso es la diferencia entre fluido y trabado.
 //   - Los bytes se muestran en hexadecimal y se recortan; el texto que no es
-//     UTF-8 válido también se trata como bytes.
+//     UTF-8 válido también se trata como bytes. En modo exacto (las sesiones
+//     de importar y exportar) los bytes van crudos y completos.
 
 // chunkRows es cuántas filas comparten un búfer.
 const chunkRows = 256
@@ -46,6 +47,8 @@ type rows struct {
 	dest  []any
 	arena []byte
 	spans []span
+	// exact: los bytes van crudos, sin hexadecimal ni recorte.
+	exact bool
 
 	closeOnce sync.Once
 	closeErr  error
@@ -64,13 +67,15 @@ func (c *cell) Scan(src any) error {
 	return nil
 }
 
-func (b *DB) newRows(r *sql.Rows) (*rows, error) {
+func (b *DB) newRows(r *sql.Rows) (*rows, error) { return b.openRows(r, false) }
+
+func (b *DB) openRows(r *sql.Rows, exact bool) (*rows, error) {
 	types, err := r.ColumnTypes()
 	if err != nil {
 		_ = r.Close()
 		return nil, b.Err(err)
 	}
-	rs := &rows{b: b, r: r, cols: make([]driver.ResultColumn, len(types)), dest: make([]any, len(types))}
+	rs := &rows{b: b, r: r, exact: exact, cols: make([]driver.ResultColumn, len(types)), dest: make([]any, len(types))}
 	for i, ct := range types {
 		typ := ct.DatabaseTypeName()
 		fam := b.family(typ)
@@ -140,13 +145,13 @@ func (r *rows) put(c *cell, src any) {
 		r.spans = append(r.spans, span{null: true})
 		return
 	case []byte:
-		if c.fam == driver.FamilyBinary || !utf8.Valid(v) {
+		if !r.exact && (c.fam == driver.FamilyBinary || !utf8.Valid(v)) {
 			r.arena = appendHex(r.arena, v)
 		} else {
 			r.arena = append(r.arena, v...)
 		}
 	case string:
-		if c.fam == driver.FamilyBinary || !utf8.ValidString(v) {
+		if !r.exact && (c.fam == driver.FamilyBinary || !utf8.ValidString(v)) {
 			r.arena = appendHex(r.arena, []byte(v))
 		} else {
 			r.arena = append(r.arena, v...)
