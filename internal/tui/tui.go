@@ -134,6 +134,9 @@ type model struct {
 	curtain *curtain
 	prefs   config.PrefsStore
 	ticking bool
+	// poll enciende la lectura automática de la vista de base (las pruebas
+	// la apagan: corren las esperas de inmediato).
+	poll bool
 }
 
 func newModel(o Options) *model {
@@ -141,7 +144,7 @@ func newModel(o Options) *model {
 	if o.Prefs == nil {
 		o.Prefs = config.NewMemoryPrefs()
 	}
-	m := &model{th: th, prefs: o.Prefs, home: home.New(th, o.Version, home.Options{Store: o.Store, Timeout: o.Timeout})}
+	m := &model{th: th, prefs: o.Prefs, poll: true, home: home.New(th, o.Version, home.Options{Store: o.Store, Timeout: o.Timeout})}
 	if !o.NoSplash {
 		m.splash = splash.New(th, o.Version)
 	}
@@ -263,7 +266,10 @@ func (m *model) openDB() tea.Cmd {
 	})
 	m.db.Resize(m.w, m.h)
 	m.curtain = &curtain{start: time.Now(), opening: true, pivot: req.Y, anchor: req.Anchor}
-	return m.db.Init()
+	if !m.poll {
+		return m.db.Init()
+	}
+	return tea.Batch(m.db.Init(), m.db.Poll())
 }
 
 // source es de donde lee la vista: la base real con el motor de datos o, si
@@ -331,6 +337,9 @@ func (m *model) View() tea.View {
 	}
 	// El ratón funciona en todas las pantallas (clic, rueda y arrastrar).
 	v.MouseMode = tea.MouseModeCellMotion
+	// El foco de la ventana pausa y reanuda la lectura automática de la
+	// vista de base (sin foco no se consulta).
+	v.ReportFocus = true
 	// La identidad incluye el fondo: se pinta con la tinta (o el papel) del
 	// tema y la terminal recupera el suyo al salir.
 	v.BackgroundColor = m.th.P.Ink

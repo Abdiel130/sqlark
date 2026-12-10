@@ -108,6 +108,7 @@ func TestAbrirUnaBaseYVolver(t *testing.T) {
 		t.Fatal(err)
 	}
 	m := newModel(Options{Version: "0.0.0", NoSplash: true, Store: config.NewMemoryStore(f)})
+	m.poll = false // run entrega las esperas de inmediato: el reloj no pararía
 	t.Cleanup(func() { _ = m.home.Close() })
 	m.Init()
 	m.Update(tea.WindowSizeMsg{Width: 120, Height: 32})

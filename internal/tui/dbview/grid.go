@@ -697,7 +697,7 @@ func (m *Model) gridKey(k tea.KeyPressMsg) tea.Cmd {
 		return m.back()
 	case "r", "ctrl+r":
 		m.notify("Recargando "+v.name, toastInfo)
-		return m.query(v, false)
+		return m.reread(v, false, false)
 	case "+":
 		v.adjust[v.col] += 4
 	case "-":
