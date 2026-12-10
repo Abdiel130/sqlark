@@ -329,8 +329,7 @@ func (f *Flow) submit() tea.Cmd {
 
 func (f *Flow) confirmKey(k tea.KeyPressMsg) tea.Cmd {
 	how := transfer.ImportConfirm(f.req.Mode)
-	switch k.String() {
-	case "esc":
+	if k.String() == "esc" {
 		f.stage = stForm
 		f.err = ""
 		return nil

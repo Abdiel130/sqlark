@@ -256,23 +256,25 @@ func newJSONWriter(w *bufio.Writer, cols []driver.ResultColumn) *jsonWriter {
 }
 
 func (j *jsonWriter) row(r []driver.Value) error {
+	// bufio.Writer guarda el primer error y lo repite en las escrituras
+	// siguientes: basta revisar la última de la fila.
 	if j.count == 0 {
-		j.w.WriteString("[\n  {")
+		_, _ = j.w.WriteString("[\n  {")
 	} else {
-		j.w.WriteString(",\n  {")
+		_, _ = j.w.WriteString(",\n  {")
 	}
 	j.count++
 	for i, v := range r {
 		if i > 0 {
-			j.w.WriteString(", ")
+			_, _ = j.w.WriteString(", ")
 		}
 		var col driver.ResultColumn
 		if i < len(j.cols) {
 			col = j.cols[i]
 		}
-		j.w.WriteString(j.keys[i])
-		j.w.WriteString(": ")
-		j.w.WriteString(jsonValue(v, col))
+		_, _ = j.w.WriteString(j.keys[i])
+		_, _ = j.w.WriteString(": ")
+		_, _ = j.w.WriteString(jsonValue(v, col))
 	}
 	_, err := j.w.WriteString("}")
 	return err

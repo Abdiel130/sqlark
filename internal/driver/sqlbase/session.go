@@ -7,6 +7,7 @@ import (
 	"context"
 	"database/sql"
 	sqldriver "database/sql/driver"
+	"errors"
 	"sync"
 
 	"github.com/Abdiel130/sqlark/internal/driver"
@@ -71,7 +72,7 @@ func (s *session) Close() error {
 			// en lugar de regresarla al pool.
 			_ = s.c.Raw(func(any) error { return sqldriver.ErrBadConn })
 		}
-		if err := s.c.Close(); err != nil && err != sql.ErrConnDone {
+		if err := s.c.Close(); err != nil && !errors.Is(err, sql.ErrConnDone) {
 			s.err = s.b.Err(err)
 		}
 	})

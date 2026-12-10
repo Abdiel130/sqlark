@@ -12,7 +12,7 @@ import (
 
 // checkImport: la sesión fija corre sentencias, lee filas y se cierra dos
 // veces sin error.
-func checkImport(t *testing.T, ctx context.Context, c driver.Conn, cfg driver.ConnConfig) {
+func checkImport(t *testing.T, ctx context.Context, c driver.Conn, cfg driver.ConnConfig) { //nolint:revive // misma firma que capChecks
 	o, ok := driver.As[driver.SessionOpener](c)
 	if !ok {
 		t.Fatal("declara CapImport pero no implementa driver.SessionOpener")
@@ -47,7 +47,7 @@ func checkImport(t *testing.T, ctx context.Context, c driver.Conn, cfg driver.Co
 
 // checkExport: el respaldo describe la base sin error y cada tabla con
 // columnas trae cómo leerlas.
-func checkExport(t *testing.T, ctx context.Context, c driver.Conn, cfg driver.ConnConfig) {
+func checkExport(t *testing.T, ctx context.Context, c driver.Conn, cfg driver.ConnConfig) { //nolint:revive // misma firma que capChecks
 	if _, ok := driver.As[driver.SessionOpener](c); !ok {
 		t.Fatal("declara CapExport pero no implementa driver.SessionOpener")
 	}

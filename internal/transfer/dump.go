@@ -311,8 +311,7 @@ func (d *dumpWriter) header(info driver.Info, database string, plan *driver.Dump
 	}
 	d.write("-- ", what, " (", info.DisplayName, ")\n",
 		"-- Hecho con sqlark el ", time.Now().Format("2006-01-02 15:04:05 -0700"), "\n")
-	switch {
-	case len(d.o.Tables) > 0:
+	if len(d.o.Tables) > 0 {
 		d.write("-- Tablas: ", strings.Join(d.o.Tables, ", "), "\n")
 	}
 	if d.o.NoData {

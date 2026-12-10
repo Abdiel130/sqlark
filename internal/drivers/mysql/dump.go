@@ -39,7 +39,7 @@ func (c *Conn) Dump(ctx context.Context, s driver.Session, database string, tabl
 		return nil, driver.Errorf(driver.ErrConfig, "elige la base que se respalda")
 	}
 	d := Dialect{}
-	lit := func(v string) string { return d.QuoteString(v) }
+	lit := d.QuoteString
 	qdb := d.QuoteIdent(database)
 	all := len(tables) == 0
 	want := func(name string) bool { return all || slices.Contains(tables, name) }

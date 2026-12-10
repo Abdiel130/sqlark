@@ -139,7 +139,7 @@ func (r *Reader) next() (Statement, error) {
 			}
 		}
 		c, err := r.read()
-		if err == io.EOF {
+		if errors.Is(err, io.EOF) {
 			if start == 0 {
 				return Statement{}, io.EOF
 			}
@@ -266,7 +266,7 @@ func (r *Reader) readLine() (string, error) {
 	from := len(r.buf)
 	for {
 		c, err := r.read()
-		if err == io.EOF || err == nil && c == '\n' {
+		if errors.Is(err, io.EOF) || err == nil && c == '\n' {
 			break
 		}
 		if err != nil {
@@ -370,7 +370,7 @@ func isClientCommand(c []byte) bool {
 // fin normal: lo que quedó se manda como está y el servidor dirá si falta
 // cerrar algo.
 func eof(err error) error {
-	if err == io.EOF {
+	if errors.Is(err, io.EOF) {
 		return nil
 	}
 	return err

@@ -25,7 +25,7 @@ func readAll(t *testing.T, src string, syn driver.Syntax) []Statement {
 	var out []Statement
 	for {
 		st, err := rd.Next()
-		if err == io.EOF {
+		if errors.Is(err, io.EOF) {
 			return out
 		}
 		if err != nil {
@@ -120,7 +120,7 @@ func TestLineasYOffset(t *testing.T) {
 	if a.Line != 3 || b.Line != 6 {
 		t.Errorf("líneas %d y %d, quería 3 y 6", a.Line, b.Line)
 	}
-	if _, err := rd.Next(); err != io.EOF {
+	if _, err := rd.Next(); !errors.Is(err, io.EOF) {
 		t.Errorf("esperaba EOF: %v", err)
 	}
 	if rd.Offset() != int64(len(src)) {
