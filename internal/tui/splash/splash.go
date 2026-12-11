@@ -81,11 +81,35 @@ type Splash struct {
 	t       time.Duration
 	exitAt  time.Duration // -1 mientras no empieza la salida
 	exitDur time.Duration
+	prelit  bool // el horizonte ya viene trazado desde la pantalla previa
 }
 
 // New crea el splash; hay que llamar a Resize antes de dibujar.
 func New(th theme.Theme, version string) *Splash {
 	return &Splash{th: th, version: version, exitAt: -1, exitDur: exitDur}
+}
+
+// NewFromHorizon crea el splash partiendo del horizonte ya trazado (tras
+// desbloquear la bóveda), para que las chispas nazcan sin corte.
+func NewFromHorizon(th theme.Theme, version string) *Splash {
+	return &Splash{th: th, version: version, exitAt: -1, exitDur: exitDur, prelit: true}
+}
+
+// HorizonRow devuelve la fila del horizonte para w×h, para que la pantalla de
+// bóveda alinee su horizonte en la misma fila exacta.
+func HorizonRow(w, h int) int {
+	_, pw := logoPixels("sqlark")
+	switch {
+	case w >= pw*2+6 && h >= logoRows+8:
+		oy := max((h-(logoRows+4))/2, 1)
+		return oy + logoRows + 1
+	case w >= pw+4 && h >= 12:
+		rows := (logoRows + 1) / 2
+		oy := max((h-(rows+4))/2, 1)
+		return oy + rows + 1
+	default:
+		return max(h/2+1, 1)
+	}
 }
 
 // SetTheme cambia la paleta (por ejemplo, al detectar un fondo claro).
@@ -142,6 +166,9 @@ func (s *Splash) Resize(w, h int) {
 
 // Advance fija el tiempo transcurrido desde que empezó el arranque.
 func (s *Splash) Advance(t time.Duration) {
+	if s.prelit {
+		t += riseStart
+	}
 	s.t = t
 	if s.exitAt < 0 && t >= autoExit {
 		s.exitAt = autoExit
@@ -182,8 +209,14 @@ func (s *Splash) Render(home []string) string {
 			s.drawTagline(c)
 		}
 		h := fx.SplashHorizon
-		h.Reach = fx.OutCubic(fx.Progress(s.t, 0, horizonDur))
-		h.Spread = fx.Lerp(0.05, h.Spread, h.Reach) + 0.1*e // el horizonte absorbe la luz al hundirse
+		if s.prelit {
+			h.Reach = 1
+			pulse := 1 - fx.OutCubic(fx.Progress(s.t, riseStart, 220*time.Millisecond))
+			h.Spread = fx.Lerp(h.Spread, 0.48, pulse) + 0.1*e
+		} else {
+			h.Reach = fx.OutCubic(fx.Progress(s.t, 0, horizonDur))
+			h.Spread = fx.Lerp(0.05, h.Spread, h.Reach) + 0.1*e // el horizonte absorbe la luz al hundirse
+		}
 		h.Draw(c, s.horizon, p)
 		return c.String()
 	}

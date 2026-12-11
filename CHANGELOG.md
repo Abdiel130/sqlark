@@ -1,4 +1,4 @@
-# version=0.6.0
+# version=0.7.0
 
 # Changelog
 
@@ -8,6 +8,40 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/)
 y el proyecto usa [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [Unreleased]
+
+## [0.7.0] - 2026-12-11
+
+Ahora puedes guardar las contraseñas de tus bases y túneles SSH de forma
+cifrada en tu propia máquina, sin volver a escribirlas cada vez que
+conectas. La bóveda se protege con una contraseña maestra que se pide antes
+de entrar y queda abierta por un tiempo configurable.
+
+### Added
+- **Bóveda local cifrada**: tus contraseñas de bases de datos y túneles SSH
+  se guardan cifradas en tu equipo al conectar por primera vez y dejan de
+  pedirse mientras la bóveda esté abierta; si una contraseña deja de
+  funcionar, se vuelve a pedir y se actualiza sola (vault 1.0.0,
+  config 1.5.0, session 1.2.0).
+- **Apertura temporal y bloqueo manual**: al abrir la bóveda con tu
+  contraseña maestra permanece desbloqueada durante 8 horas por omisión
+  (configurable) sin volver a pedirla entre sesiones, y puedes bloquearla
+  al instante desde la interfaz o desde la terminal (vault 1.0.0,
+  cli 1.6.0, tui 0.9.0).
+- **Pantalla animada de desbloqueo**: antes del arranque aparece el campo
+  de contraseña maestra sobre el horizonte. Al acertar se disuelve en
+  chispas de las que nace sqlark; si fallas, el campo se marca en rojo y
+  alrededor corre una de seis animaciones al azar sin estorbar la escritura,
+  y al tercer error consecutivo la interfaz se apaga como un televisor
+  antiguo y se cierra (tui 0.9.0).
+- **Creación guiada en el primer arranque**: si todavía no tienes bóveda,
+  la misma pantalla te permite crear tu contraseña maestra y confirmarla, o
+  entrar sin bóveda por esa sesión. Al renombrar o quitar una conexión, su
+  contraseña guardada la sigue o se borra con ella (tui 0.9.0).
+- **Administración desde la terminal**: puedes consultar el estado de la
+  bóveda, desbloquearla por el tiempo que elijas, bloquearla, cambiar la
+  contraseña maestra o eliminarla desde la terminal; los comandos de
+  conexión aprovechan las contraseñas guardadas mientras esté abierta
+  (cli 1.6.0, vault 1.0.0).
 
 ## [0.6.0] - 2026-12-10
 

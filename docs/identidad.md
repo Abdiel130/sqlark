@@ -89,6 +89,7 @@ colores de motor sobre el fondo y la fila seleccionada en las dos variantes.
 
 | Momento | Qué pasa | Duración |
 |---|---|---|
+| Bóveda (desbloqueo) | Campo de contraseña centrado sobre el horizonte. Al acertar, los puntos se disuelven en chispas hacia el centro del horizonte y de ahí nace `sqlark`. Al fallar, el campo se tiñe de rojo y alrededor corre una de seis animaciones al azar sin tapar la escritura; al tercer fallo la pantalla se apaga como un televisor CRT y cierra. | 0.42 s (éxito) / ~1.6 s (error) / 0.9 s (CRT) |
 | Arranque | El horizonte se traza desde el centro; las letras nacen de él como chispas y suben a su lugar con un pequeño rebote; un destello las cruza; la alondra vuela encima y se escribe el lema. | ~1.7 s |
 | Salida del arranque | Las letras se hunden en el horizonte y la línea sube hasta el encabezado, descubriendo la pantalla principal debajo. El horizonte del arranque *es* el del encabezado. | 0.65 s |
 | Algo nuevo | Lo recién agregado brilla en ámbar y se apaga poco a poco. | 1.4 s |
@@ -165,6 +166,7 @@ colores de motor sobre el fondo y la fila seleccionada en las dos variantes.
 | `r` | revisar de nuevo la carpeta (solo agrega) o recargar bases y tablas |
 | `x` | desconectar |
 | `d` | quitar de sqlark (pide confirmación; nunca borra bases ni archivos) |
+| `L` | bloquear o volver a desbloquear la bóveda local |
 | `?` | ayuda |
 | `q` / `Ctrl+C` | salir |
 

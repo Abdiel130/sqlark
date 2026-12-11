@@ -59,3 +59,16 @@ func TestConnListEmpty(t *testing.T) {
 		t.Errorf("%d %q", code, out)
 	}
 }
+
+func TestVaultStatusYLock(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	t.Setenv("XDG_RUNTIME_DIR", "")
+	out, errOut, code := run(t, "vault", "status")
+	if code != 0 || !strings.Contains(out, "no inicializada") {
+		t.Fatalf("vault status = %d %q %q", code, out, errOut)
+	}
+	out, errOut, code = run(t, "vault", "lock")
+	if code != 0 || !strings.Contains(out, "bloqueada") {
+		t.Fatalf("vault lock = %d %q %q", code, out, errOut)
+	}
+}

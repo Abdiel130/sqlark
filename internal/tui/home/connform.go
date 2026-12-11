@@ -623,6 +623,9 @@ func (f *connForm) saveEdit(m *Model, c config.Connection) (bool, tea.Cmd) {
 		if at, ok := m.used[old]; ok && m.store.Touch(c.Name, at) == nil {
 			m.used[c.Name] = at
 		}
+		if m.vault != nil && m.vault.IsUnlocked() {
+			_ = m.vault.Rename(old, c.Name)
+		}
 	}
 	if c.Group != "" {
 		m.open[groupID(c.Group)] = true

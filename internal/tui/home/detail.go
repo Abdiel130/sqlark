@@ -142,6 +142,10 @@ func (m *Model) connDetail(n *Node, w int) []string {
 		pw := t.Muted.Render("se pedirá al conectar")
 		if c.PasswordFrom != "" {
 			pw = t.Text.Render(c.PasswordFrom)
+		} else if m.vault != nil {
+			if hasDB, _ := m.vault.Has(n.Name); hasDB {
+				pw = t.Success.Render("guardada en la bóveda")
+			}
 		}
 		l = append(l, m.kv("Contraseña", pw))
 	}
@@ -155,6 +159,10 @@ func (m *Model) connDetail(n *Node, w int) []string {
 		pw := t.Muted.Render("se pide si el servidor la necesita")
 		if c.SSHPasswordFrom != "" {
 			pw = t.Text.Render(c.SSHPasswordFrom)
+		} else if m.vault != nil {
+			if _, hasSSH := m.vault.Has(n.Name); hasSSH {
+				pw = t.Success.Render("guardada en la bóveda")
+			}
 		}
 		l = append(l, m.kv("Clave SSH", pw))
 	}

@@ -7,7 +7,9 @@ sqlark sigue la convención XDG:
 | Archivo | Ruta |
 |---|---|
 | Conexiones | `$XDG_CONFIG_HOME/sqlark/connections.toml` (por defecto `~/.config/sqlark/connections.toml`) |
-| Último uso de cada conexión | `$XDG_STATE_HOME/sqlark/history.toml` (por defecto `~/.local/state/sqlark/history.toml`) |
+| Bóveda cifrada | `$XDG_CONFIG_HOME/sqlark/vault.enc` (por defecto `~/.config/sqlark/vault.enc`) |
+| Agente de bóveda | `$XDG_RUNTIME_DIR/sqlark/agent.sock` (o `$XDG_STATE_HOME/sqlark/agent.sock`) |
+| Último uso y preferencias | `$XDG_STATE_HOME/sqlark/history.toml` y `prefs.toml` |
 | Preferencias *(fase 1)* | `~/.config/sqlark/config.toml` |
 | Atajos *(fase 1)* | `~/.config/sqlark/keymap.toml` |
 
@@ -168,15 +170,13 @@ Nunca en texto plano. sqlark rechaza `connections.toml` si encuentra una clave
    `pass show …`, `secret-tool lookup …`, `op read …`). Se quita el salto de línea final.
 3. La variable del `.env` del proyecto (conexiones detectadas).
 4. `-p` en la línea de comandos: la pide al conectar.
-5. Si el servidor rechaza la conexión sin contraseña y hay terminal, se pide y
-   se reintenta. En la interfaz se pide en una ventana y se recuerda solo
-   mientras sqlark está abierto; nunca se escribe en disco.
+5. Bóveda local cifrada (`vault.enc`, Argon2id + XChaCha20-Poly1305): cuando la bóveda está desbloqueada, las contraseñas escritas al conectar (BD o túnel SSH) se guardan cifradas automáticamente por nombre de conexión y no vuelven a pedirse salvo que fallen. Se abre con una contraseña maestra y permanece desbloqueada en el agente local durante `8h` por omisión (`vault_ttl` en `prefs.toml`, `SQLARK_VAULT_TTL` o `sqlark vault unlock --ttl`).
+6. Si el servidor rechaza la conexión sin contraseña y hay terminal, se pide y se reintenta. Si la bóveda no está activa, se recuerda solo en memoria mientras sqlark está abierto.
 
 Pasar la contraseña en la URL funciona, pero sqlark avisa porque queda en el
 historial del shell.
 
-*Roadmap*: llavero del sistema (keyring), lectura de `~/.my.cnf` e
-importación de conexiones desde otros clientes.
+*Roadmap*: lectura de `~/.my.cnf` e importación de conexiones desde otros clientes.
 
 ## Túnel SSH
 

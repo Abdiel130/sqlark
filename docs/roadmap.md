@@ -42,9 +42,21 @@ Sin versión asignada todavía; el orden no implica prioridad.
 - Historial de consultas de la consola, guardado y buscable.
 - Autocompletado de tablas, columnas y palabras clave en la consola.
 - Atajos configurables y paleta de comandos (o, al menos, atajos fijos y
-  documentados).
-- Motores planeados (PostgreSQL, SQL Server): implementarlos u ocultarlos.
+  documentados). Por omisión, atajos normales (flechas, `Enter`,
+  `Ctrl+F`), no estilo vim.
+- Quitar de la interfaz los motores planeados (PostgreSQL, SQL Server):
+  la 1.0 sale solo con MySQL/MariaDB y SQLite.
+- Bóveda de contraseñas local: las contraseñas de las bases se guardan
+  solas al conectar y no se vuelven a pedir salvo que falle la conexión.
+  Cifrada, solo en la máquina, y se abre únicamente con una contraseña
+  maestra que se pide una vez en el arranque y la deja abierta un tiempo
+  configurable (8 horas por omisión).
+- Configuración desde la paleta de comandos: todo lo que hoy está fijo
+  en el código y se pueda configurar se ajusta desde esa misma pantalla.
+- Exportar a XLSX una tabla, una selección o el resultado de una
+  consulta, para sacar reportes a Excel (se planifica a fondo después).
 - Túnel SSH con saltos entre varios servidores.
+- Importar conexiones desde otros clientes.
 
 ### Estabilidad
 
@@ -56,9 +68,13 @@ Sin versión asignada todavía; el orden no implica prioridad.
 - Medir las metas de rendimiento (arranque y tablas grandes).
 - Guía de uso con todos los atajos.
 
+## Después de 1.0
+
+- Motores PostgreSQL y SQL Server.
+- Comparar esquemas o datos entre dos bases, solo informativo (qué
+  tablas, columnas, índices o filas difieren); no genera SQL para
+  igualarlas, porque los sistemas se manejan con migraciones.
+
 ## Preguntas abiertas
 
-- ¿Modo vim por defecto o atajos "normales"?
-- ¿Importar conexiones desde otros clientes es prioridad?
-- ¿XLSX en export es imprescindible?
-- ¿Comparación de datos o esquemas entre bases?
+Ninguna por ahora.

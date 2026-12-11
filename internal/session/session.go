@@ -17,12 +17,25 @@ import (
 	"github.com/Abdiel130/sqlark/internal/tunnel"
 )
 
+// SecretStore lee y guarda contraseñas cifradas por nombre de conexión
+// (lo implementa internal/vault).
+type SecretStore interface {
+	GetDB(conn string) (string, bool)
+	SetDB(conn, password string) error
+	DeleteDB(conn string) error
+	GetSSH(conn string) (string, bool)
+	SetSSH(conn, password string) error
+	DeleteSSH(conn string) error
+}
+
 // Options configura cómo se abren las conexiones.
 type Options struct {
 	// Timeout para conectar; cero usa driver.DefaultTimeout.
 	Timeout time.Duration
 	// Stdin es la entrada de los password_cmd (nil: sin entrada, como en la TUI).
 	Stdin io.Reader
+	// Secrets es la bóveda local opcional para leer y guardar contraseñas.
+	Secrets SecretStore
 	// Prompt pide la contraseña cuando el servidor rechaza la conexión sin
 	// ella. nil = no se pide (la TUI la pide con su propia ventana).
 	Prompt func(ctx context.Context, t *Target) (string, error)
@@ -43,6 +56,20 @@ type Options struct {
 // la llave del servidor) y la base se abre a través de él; el túnel se
 // cierra con la conexión.
 func Open(ctx context.Context, t *Target, o Options) (driver.Conn, error) {
+	fromVaultDB := false
+	if o.Secrets != nil && t.Saved != nil {
+		if !t.hasPassword && t.PasswordSource() == "" && !t.Info().FileBased() {
+			if pw, ok := o.Secrets.GetDB(t.Key); ok {
+				t.SetPassword(pw)
+				fromVaultDB = true
+			}
+		}
+		if t.SSH != nil && !t.hasSSHPassword && t.SSHPasswordSource() == "" {
+			if pw, ok := o.Secrets.GetSSH(t.Key); ok {
+				t.SetSSHPassword(pw)
+			}
+		}
+	}
 	pw, err := t.resolvePassword(ctx, o.Stdin)
 	if err != nil {
 		return nil, &Error{Target: t, Err: err}
@@ -50,22 +77,38 @@ func Open(ctx context.Context, t *Target, o Options) (driver.Conn, error) {
 	var tun *tunnel.Tunnel
 	if t.SSH != nil {
 		if tun, err = openTunnel(ctx, t, o); err != nil {
+			if o.Secrets != nil && t.Saved != nil && t.SSHPasswordSource() == "" && NeedsSSHPassword(err) {
+				_ = o.Secrets.DeleteSSH(t.Key)
+			}
 			return nil, err
 		}
 	}
 	c, err := open(ctx, t, pw, o, tun)
-	if err != nil && o.Prompt != nil && NeedsPassword(err) && !t.hasPassword {
-		pw, perr := o.Prompt(ctx, t)
-		if perr != nil {
-			closeTunnel(tun)
-			return nil, &Error{Target: t, Err: perr}
+	if err != nil && NeedsPassword(err) {
+		if o.Secrets != nil && t.Saved != nil && t.PasswordSource() == "" && fromVaultDB {
+			_ = o.Secrets.DeleteDB(t.Key)
 		}
-		t.SetPassword(pw)
-		c, err = open(ctx, t, pw, o, tun)
+		if o.Prompt != nil && (!t.hasPassword || fromVaultDB) {
+			pw, perr := o.Prompt(ctx, t)
+			if perr != nil {
+				closeTunnel(tun)
+				return nil, &Error{Target: t, Err: perr}
+			}
+			t.SetPassword(pw)
+			c, err = open(ctx, t, pw, o, tun)
+		}
 	}
 	if err != nil {
 		closeTunnel(tun)
 		return nil, err
+	}
+	if o.Secrets != nil && t.Saved != nil {
+		if t.hasPassword && t.PasswordSource() == "" && !t.Info().FileBased() {
+			_ = o.Secrets.SetDB(t.Key, t.password)
+		}
+		if t.SSH != nil && t.hasSSHPassword && t.SSHPasswordSource() == "" {
+			_ = o.Secrets.SetSSH(t.Key, t.sshPassword)
+		}
 	}
 	if tun != nil {
 		return &tunneledConn{Conn: c, tun: tun}, nil
@@ -224,9 +267,17 @@ func (m *Manager) Open(ctx context.Context, t *Target) (*Session, error) {
 	}
 	if pw, ok := m.secrets[t.Key]; ok && !t.hasPassword {
 		t.SetPassword(pw)
+	} else if m.opts.Secrets != nil && t.Saved != nil && !t.hasPassword && t.PasswordSource() == "" && !t.Info().FileBased() {
+		if pw, ok := m.opts.Secrets.GetDB(t.Key); ok {
+			t.SetPassword(pw)
+		}
 	}
 	if pw, ok := m.secrets[sshKey(t.Key)]; ok && !t.hasSSHPassword {
 		t.SetSSHPassword(pw)
+	} else if m.opts.Secrets != nil && t.Saved != nil && t.SSH != nil && !t.hasSSHPassword && t.SSHPasswordSource() == "" {
+		if pw, ok := m.opts.Secrets.GetSSH(t.Key); ok {
+			t.SetSSHPassword(pw)
+		}
 	}
 	c := &call{done: make(chan struct{})}
 	m.pending[t.Key] = c
@@ -245,10 +296,16 @@ func (m *Manager) Open(ctx context.Context, t *Target) (*Session, error) {
 		if t.hasSSHPassword {
 			m.secrets[sshKey(t.Key)] = t.sshPassword
 		}
-	case WrongPassword(c.err):
+	case NeedsPassword(c.err):
 		delete(m.secrets, t.Key)
-	case WrongSSHPassword(c.err):
+		if m.opts.Secrets != nil && t.Saved != nil && t.PasswordSource() == "" {
+			_ = m.opts.Secrets.DeleteDB(t.Key)
+		}
+	case NeedsSSHPassword(c.err):
 		delete(m.secrets, sshKey(t.Key))
+		if m.opts.Secrets != nil && t.Saved != nil && t.SSHPasswordSource() == "" {
+			_ = m.opts.Secrets.DeleteSSH(t.Key)
+		}
 	}
 	m.mu.Unlock()
 	close(c.done)
@@ -300,17 +357,33 @@ func (m *Manager) Close(key string) error {
 }
 
 // ShouldPrompt indica si, antes de abrir t, hay que pedir la contraseña al
-// usuario: la conexión la pide (AsksPassword), no hay una sesión abierta y
-// no se recuerda una escrita antes.
+// usuario: la conexión la pide (AsksPassword), no hay una sesión abierta,
+// no se recuerda una escrita antes y no está guardada en la bóveda.
 func (m *Manager) ShouldPrompt(t *Target) bool {
 	if !t.AsksPassword() {
 		return false
 	}
 	m.mu.Lock()
-	defer m.mu.Unlock()
 	_, open := m.sessions[t.Key]
 	_, known := m.secrets[t.Key]
-	return !open && !known
+	m.mu.Unlock()
+	if open || known {
+		return false
+	}
+	if m.opts.Secrets != nil && t.Saved != nil {
+		if _, ok := m.opts.Secrets.GetDB(t.Key); ok {
+			return false
+		}
+	}
+	return true
+}
+
+// ClearSecrets olvida las contraseñas guardadas solo en memoria (por ejemplo,
+// al bloquear manualmente la bóveda).
+func (m *Manager) ClearSecrets() {
+	m.mu.Lock()
+	m.secrets = map[string]string{}
+	m.mu.Unlock()
 }
 
 // Forget cierra la sesión y olvida la contraseña escrita para key (al

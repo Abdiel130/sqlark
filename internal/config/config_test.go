@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Abdiel130/sqlark/internal/config"
 	_ "github.com/Abdiel130/sqlark/internal/drivers/all"
@@ -124,5 +125,39 @@ func TestDirXDG(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", "/x")
 	if d, _ := config.Dir(); d != "/x/sqlark" {
 		t.Errorf("Dir = %s", d)
+	}
+}
+
+func TestVaultPathsAndTTL(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", "/cfg")
+	if p, err := config.VaultPath(); err != nil || p != "/cfg/sqlark/vault.enc" {
+		t.Errorf("VaultPath = %q %v", p, err)
+	}
+
+	rt := t.TempDir()
+	t.Setenv("XDG_RUNTIME_DIR", rt)
+	if p, err := config.AgentSockPath(); err != nil || p != filepath.Join(rt, "sqlark", "agent.sock") {
+		t.Errorf("AgentSockPath con runtime = %q %v", p, err)
+	}
+
+	t.Setenv("XDG_RUNTIME_DIR", filepath.Join(rt, "inexistente"))
+	t.Setenv("XDG_STATE_HOME", "/st")
+	if p, err := config.AgentSockPath(); err != nil || p != "/st/sqlark/agent.sock" {
+		t.Errorf("AgentSockPath respaldo = %q %v", p, err)
+	}
+
+	t.Setenv("SQLARK_VAULT_TTL", "")
+	if got := config.ResolveVaultTTL(nil); got != config.DefaultVaultTTL {
+		t.Errorf("TTL por omisión = %v", got)
+	}
+	if got := config.ResolveVaultTTL(&config.Prefs{VaultTTL: "45m"}); got != 45*time.Minute {
+		t.Errorf("TTL de prefs = %v", got)
+	}
+	if got := config.ResolveVaultTTL(&config.Prefs{VaultTTL: "invalido"}); got != config.DefaultVaultTTL {
+		t.Errorf("TTL inválido de prefs = %v", got)
+	}
+	t.Setenv("SQLARK_VAULT_TTL", "2h")
+	if got := config.ResolveVaultTTL(&config.Prefs{VaultTTL: "45m"}); got != 2*time.Hour {
+		t.Errorf("TTL de entorno debe ganar = %v", got)
 	}
 }

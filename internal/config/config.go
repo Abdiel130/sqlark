@@ -70,6 +70,31 @@ func ConnectionsPath() (string, error) {
 	return filepath.Join(d, "connections.toml"), nil
 }
 
+// VaultPath devuelve la ruta de la bóveda local cifrada (vault.enc).
+func VaultPath() (string, error) {
+	d, err := Dir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(d, "vault.enc"), nil
+}
+
+// AgentSockPath devuelve la ruta del socket Unix del agente de la bóveda.
+// Prefiere $XDG_RUNTIME_DIR/sqlark/agent.sock si existe y es un directorio;
+// si no, usa la carpeta de estado.
+func AgentSockPath() (string, error) {
+	if rt := os.Getenv("XDG_RUNTIME_DIR"); rt != "" {
+		if st, err := os.Stat(rt); err == nil && st.IsDir() {
+			return filepath.Join(rt, AppName, "agent.sock"), nil
+		}
+	}
+	sd, err := StateDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(sd, "agent.sock"), nil
+}
+
 // Connection es una conexión guardada.
 type Connection struct {
 	Name string `toml:"name"`

@@ -32,12 +32,34 @@ const (
 // SortModes es el ciclo de modos de orden, en el orden en que se recorren.
 var SortModes = []string{SortSmart, SortRecent, SortFreq, SortAlpha, SortCustom}
 
+// DefaultVaultTTL es el tiempo por omisión que la bóveda permanece
+// desbloqueada en el agente antes de volver a pedir la contraseña maestra.
+const DefaultVaultTTL = 8 * time.Hour
+
 // Prefs son las preferencias de la interfaz.
 type Prefs struct {
 	// SidebarWidth es el ancho del panel de tablas (0: el predeterminado).
 	SidebarWidth int `toml:"sidebar_width,omitempty"`
+	// VaultTTL es cuánto tiempo queda desbloqueada la bóveda (ej. "8h", "30m").
+	VaultTTL string `toml:"vault_ttl,omitempty"`
 	// Bases guarda lo de cada base, con la clave «conexión/base».
 	Bases map[string]*BasePrefs `toml:"bases,omitempty"`
+}
+
+// ResolveVaultTTL devuelve la duración configurada para mantener la bóveda
+// desbloqueada. Prioridad: SQLARK_VAULT_TTL > Prefs.VaultTTL > DefaultVaultTTL.
+func ResolveVaultTTL(p *Prefs) time.Duration {
+	if raw := os.Getenv("SQLARK_VAULT_TTL"); raw != "" {
+		if d, err := time.ParseDuration(raw); err == nil && d > 0 {
+			return d
+		}
+	}
+	if p != nil && p.VaultTTL != "" {
+		if d, err := time.ParseDuration(p.VaultTTL); err == nil && d > 0 {
+			return d
+		}
+	}
+	return DefaultVaultTTL
 }
 
 // BasePrefs son las preferencias de una base.

@@ -17,6 +17,7 @@ import (
 	"github.com/Abdiel130/sqlark/internal/driver"
 	_ "github.com/Abdiel130/sqlark/internal/drivers/all"
 	"github.com/Abdiel130/sqlark/internal/session"
+	"github.com/Abdiel130/sqlark/internal/vault"
 )
 
 // fake es un motor de prueba: acepta solo la contraseña «buena» y cuenta
@@ -218,5 +219,71 @@ func TestPistaServidorInexistente(t *testing.T) {
 	err := driver.Wrap(driver.ErrUnreachable, &net.OpError{Op: "dial", Err: &net.DNSError{Name: "db", Err: "no such host", IsNotFound: true}})
 	if h := session.Hint(err); !strings.Contains(h, "«db»") {
 		t.Errorf("pista: %q", h)
+	}
+}
+
+func newTestVault(t *testing.T) *vault.Vault {
+	t.Helper()
+	v := vault.New(filepath.Join(t.TempDir(), "vault.enc"), vault.NewMemoryCache(), 0)
+	if err := v.Create("maestra-123456"); err != nil {
+		t.Fatal(err)
+	}
+	return v
+}
+
+func TestBovedaGuardaLeeEInvalida(t *testing.T) {
+	v := newTestVault(t)
+	m := session.NewManager(session.Options{Secrets: v})
+	defer func() { _ = m.CloseAll() }()
+
+	// Primera conexión: ShouldPrompt es true, el usuario escribe la contraseña y se guarda en la bóveda.
+	tg, err := session.FromSaved(config.Connection{Name: "prod", Driver: "falso", Host: "h", User: "u"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !m.ShouldPrompt(tg) {
+		t.Fatal("sin contraseña guardada debe pedirla")
+	}
+	tg.SetPassword("buena")
+	if _, err := m.Open(context.Background(), tg); err != nil {
+		t.Fatal(err)
+	}
+	if pw, ok := v.GetDB("prod"); !ok || pw != "buena" {
+		t.Fatalf("la contraseña debió guardarse en la bóveda: %q %v", pw, ok)
+	}
+
+	// Otra instancia de Manager: lee de la bóveda sin pedirla.
+	m2 := session.NewManager(session.Options{Secrets: v})
+	defer func() { _ = m2.CloseAll() }()
+	tg2, _ := session.FromSaved(config.Connection{Name: "prod", Driver: "falso", Host: "h", User: "u"})
+	if m2.ShouldPrompt(tg2) {
+		t.Fatal("con la contraseña en la bóveda no debe pedirla")
+	}
+	if _, err := m2.Open(context.Background(), tg2); err != nil {
+		t.Fatalf("debía abrir con la contraseña de la bóveda: %v", err)
+	}
+
+	// Si la contraseña guardada (incluso vacía) deja de servir, se invalida.
+	if err := v.SetDB("prod", ""); err != nil {
+		t.Fatal(err)
+	}
+	m3 := session.NewManager(session.Options{Secrets: v})
+	defer func() { _ = m3.CloseAll() }()
+	tg3, _ := session.FromSaved(config.Connection{Name: "prod", Driver: "falso", Host: "h", User: "u"})
+	if _, err := m3.Open(context.Background(), tg3); !session.NeedsPassword(err) {
+		t.Fatalf("esperaba NeedsPassword al rechazar contraseña vacía guardada: %v", err)
+	}
+	if _, ok := v.GetDB("prod"); ok {
+		t.Fatal("la contraseña inválida debía borrarse de la bóveda")
+	}
+
+	// Las conexiones con password_env nunca guardan su secreto en la bóveda.
+	t.Setenv("SQLARK_VAULT_ENV_TEST", "buena")
+	envTg, _ := session.FromSaved(config.Connection{Name: "con-env", Driver: "falso", Host: "h", PasswordEnv: "SQLARK_VAULT_ENV_TEST"})
+	if _, err := m3.Open(context.Background(), envTg); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := v.GetDB("con-env"); ok {
+		t.Fatal("no se debe duplicar en la bóveda una conexión con password_env")
 	}
 }

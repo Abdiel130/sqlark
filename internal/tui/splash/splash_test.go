@@ -108,3 +108,21 @@ func TestTerminalDiminutaNoMuestraSplash(t *testing.T) {
 		t.Error("en 20x6 no hay espacio para el splash")
 	}
 }
+
+func TestHorizonRowYArranqueDesdeHorizonte(t *testing.T) {
+	for _, sz := range [][2]int{{100, 30}, {50, 14}, {20, 6}} {
+		s := NewFromHorizon(theme.Default(), "0.0.0")
+		s.Resize(sz[0], sz[1])
+		if s.mode != modeNone && s.horizon != HorizonRow(sz[0], sz[1]) {
+			t.Errorf("%dx%d: horizon=%d != HorizonRow=%d", sz[0], sz[1], s.horizon, HorizonRow(sz[0], sz[1]))
+		}
+	}
+	s := NewFromHorizon(theme.Default(), "0.0.0")
+	s.Resize(100, 30)
+	s.Advance(0)
+	lines := strings.Split(ansi.Strip(s.Render(homeLines(100, 30))), "\n")
+	row := HorizonRow(100, 30)
+	if !strings.Contains(lines[row], "─") {
+		t.Errorf("en t=0 de NewFromHorizon el horizonte ya debe estar trazado en fila %d: %q", row, lines[row])
+	}
+}

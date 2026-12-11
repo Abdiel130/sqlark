@@ -22,6 +22,7 @@ import (
 	"github.com/Abdiel130/sqlark/internal/tui/ddlform"
 	"github.com/Abdiel130/sqlark/internal/tui/fx"
 	"github.com/Abdiel130/sqlark/internal/tui/transferform"
+	"github.com/Abdiel130/sqlark/internal/vault"
 )
 
 // Duraciones de las microanimaciones.
@@ -61,6 +62,8 @@ func (t toast) dur() time.Duration {
 type Options struct {
 	// Store es donde se leen y guardan las conexiones (en disco o en memoria).
 	Store config.Store
+	// Vault es la bóveda local cifrada (nil en --demo o pruebas sin bóveda).
+	Vault *vault.Vault
 	// Sessions abre y guarda las conexiones vivas. nil crea uno propio.
 	Sessions *session.Manager
 	// Timeout para conectar y listar; cero usa DefaultTimeout.
@@ -75,6 +78,7 @@ type Model struct {
 	now     time.Time
 
 	store   config.Store
+	vault   *vault.Vault
 	mgr     *session.Manager
 	timeout time.Duration
 	file    *config.File
@@ -89,9 +93,10 @@ type Model struct {
 	searching bool
 	query     string
 
-	modal modal
-	toast toast
-	quit  bool
+	modal   modal
+	toast   toast
+	quit    bool
+	lockReq bool
 
 	openReq   *OpenRequest    // base que se pidió abrir (la recoge quien orquesta)
 	openAfter map[string]bool // conexiones pedidas con Enter: al conectar se abre su base
@@ -109,14 +114,18 @@ func New(th theme.Theme, version string, o Options) *Model {
 		o.Store = config.NewMemoryStore(nil)
 	}
 	if o.Sessions == nil {
-		o.Sessions = session.NewManager(session.Options{})
+		var secrets session.SecretStore
+		if o.Vault != nil {
+			secrets = o.Vault
+		}
+		o.Sessions = session.NewManager(session.Options{Secrets: secrets})
 	}
 	if o.Timeout <= 0 {
 		o.Timeout = DefaultTimeout
 	}
 	m := &Model{
 		th: th, version: version, now: time.Now(),
-		store: o.Store, mgr: o.Sessions, timeout: o.Timeout,
+		store: o.Store, vault: o.Vault, mgr: o.Sessions, timeout: o.Timeout,
 		open: map[string]bool{}, added: map[string]time.Time{}, conns: map[string]*connState{},
 		openAfter: map[string]bool{},
 	}
@@ -210,6 +219,22 @@ func (m *Model) Tick(now time.Time) { m.now = now }
 
 // Quit indica que el usuario pidió salir.
 func (m *Model) Quit() bool { return m.quit }
+
+// TakeLock indica si el usuario pidió bloquear la bóveda desde la pantalla
+// principal y limpia la petición.
+func (m *Model) TakeLock() bool {
+	if !m.lockReq {
+		return false
+	}
+	m.lockReq = false
+	return true
+}
+
+// ClearSecrets borra las contraseñas retenidas solo en memoria.
+func (m *Model) ClearSecrets() { m.mgr.ClearSecrets() }
+
+// NotifyUnlocked muestra un aviso tras volver a abrir la bóveda.
+func (m *Model) NotifyUnlocked() { m.notify("Bóveda desbloqueada", toastOK) }
 
 // Close cierra todas las conexiones abiertas.
 func (m *Model) Close() error {
@@ -495,6 +520,12 @@ func (m *Model) updateTree(k tea.KeyPressMsg) tea.Cmd {
 		case n != nil:
 			m.modal = newRemoveConfirm(n)
 		}
+	case "L":
+		if m.vault == nil {
+			m.notify("La bóveda no está activa en esta sesión", toastWarn)
+			return nil
+		}
+		m.lockReq = true
 	case "?":
 		m.modal = helpModal{}
 	}

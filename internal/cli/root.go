@@ -24,6 +24,7 @@ import (
 	"github.com/Abdiel130/sqlark/internal/session"
 	"github.com/Abdiel130/sqlark/internal/theme"
 	"github.com/Abdiel130/sqlark/internal/tui"
+	"github.com/Abdiel130/sqlark/internal/vault"
 )
 
 type globalOpts struct {
@@ -84,7 +85,7 @@ de comandos.`,
 			slog.SetDefault(slog.New(slog.NewTextHandler(stderr, &slog.HandlerOptions{Level: level})))
 			slog.Debug("sqlark", "version", buildinfo.Version, "cli", EngineVersion(), "driver", driver.EngineVersion(),
 				"config", config.EngineVersion(), "dsn", dsn.EngineVersion(), "session", session.EngineVersion(),
-				"theme", theme.EngineVersion(), "tui", tui.EngineVersion())
+				"theme", theme.EngineVersion(), "vault", vault.EngineVersion(), "tui", tui.EngineVersion())
 		},
 	}
 	root.SetIn(stdin)
@@ -104,6 +105,7 @@ de comandos.`,
 		newImportCmd(g),
 		newExportCmd(g),
 		newConnCmd(),
+		newVaultCmd(),
 	)
 	return root
 }

@@ -18,6 +18,7 @@ import (
 	"github.com/Abdiel130/sqlark/internal/driver"
 	"github.com/Abdiel130/sqlark/internal/session"
 	"github.com/Abdiel130/sqlark/internal/tunnel"
+	"github.com/Abdiel130/sqlark/internal/vault"
 )
 
 // connectOpts son las opciones comunes a los comandos que conectan.
@@ -91,9 +92,10 @@ func resolve(ctx context.Context, cmd *cobra.Command, arg string, o *connectOpts
 }
 
 // open conecta; si el servidor rechaza credenciales vacías y hay terminal,
-// pide la contraseña y reintenta una vez.
+// pide la contraseña y reintenta una vez. Si la bóveda ya está desbloqueada
+// en el agente, usa y actualiza sus secretos sin pedir contraseña maestra.
 func open(ctx context.Context, cmd *cobra.Command, t *session.Target, g *globalOpts) (driver.Conn, error) {
-	o := session.Options{Timeout: g.timeout, Stdin: cmd.InOrStdin()}
+	o := session.Options{Timeout: g.timeout, Stdin: cmd.InOrStdin(), Secrets: openUnlockedVault()}
 	if isTerminal(cmd.InOrStdin()) {
 		o.Prompt = func(ctx context.Context, t *session.Target) (string, error) { return askPassword(ctx, cmd, t) }
 		o.SSHPrompt = func(_ context.Context, t *session.Target) (string, error) {
@@ -108,6 +110,14 @@ func open(ctx context.Context, cmd *cobra.Command, t *session.Target, g *globalO
 		return nil, explain(t, err)
 	}
 	return c, nil
+}
+
+func openUnlockedVault() session.SecretStore {
+	v, err := vault.OpenDefault(configuredVaultTTL())
+	if err != nil || !v.UnlockFromCache() {
+		return nil
+	}
+	return v
 }
 
 func askPassword(_ context.Context, cmd *cobra.Command, t *session.Target) (string, error) {

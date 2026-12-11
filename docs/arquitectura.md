@@ -26,10 +26,11 @@ hablan con interfaces**, nunca con un motor concreto.
 | Paquete | Responsabilidad |
 |---|---|
 | `cmd/sqlark` | Punto de entrada; maneja señales (`Ctrl+C` cancela). |
-| `internal/cli` | Subcomandos (`ping`, `ls`, `drivers`, `conn`, `import`, `export`, `version`); sin argumentos abre la TUI. |
+| `internal/cli` | Subcomandos (`ping`, `ls`, `drivers`, `conn`, `vault`, `import`, `export`, `version`); sin argumentos abre la TUI. |
 | `internal/theme` | Identidad visual: paleta «Alba» (oscura y clara), estilos semánticos, glifos y color de cada motor. Ver [identidad.md](identidad.md). |
-| `internal/tui` | Interfaz interactiva: orquesta el arranque y la pantalla principal, el reloj de animaciones y el tema según el fondo. |
+| `internal/tui` | Interfaz interactiva: orquesta la pantalla de bóveda, el arranque y la pantalla principal, el reloj de animaciones y el tema según el fondo. |
 | `internal/tui/fx` | Piezas comunes de movimiento y composición: lienzo de celdas, curvas de suavizado, horizonte de marca, superposición de ventanas. |
+| `internal/tui/vaultgate` | Pantalla previa de desbloqueo y creación de la bóveda local cifrada, con animaciones al acertar, al fallar y apagado CRT al tercer intento. |
 | `internal/tui/splash` | Pantalla de arranque animada («amanecer»). |
 | `internal/tui/home` | Pantalla principal: árbol de conexiones (leído y guardado en `connections.toml`), conexiones vivas con sus bases y tablas, detalle y ventanas para agregar, mover y quitar. |
 | `internal/tui/dbview` | Vista de base: pestañas de trabajo (cada una, una tabla con su filtro y posición) con espacio de trabajo que se guarda al salir, lista de tablas ordenable (uso, recientes, frecuentes, a-z, propio; fijadas), rejilla de datos editable con cambios pendientes (compartidos por las pestañas de la misma tabla) y columnas elegidas para copiar, estructura (columnas, índices, relaciones, DDL, info) y barra de consulta. Lee y escribe solo a través de su interfaz `Source`: la implementa la base real (`LiveSource`, sobre `internal/data`) y una base de ejemplo en memoria para las pruebas. Incluye la consola SQL (ejecución en segundo plano, cancelable, resultados por partes) y la vista previa de escrituras. |
@@ -40,7 +41,8 @@ hablan con interfaces**, nunca con un motor concreto.
 | `internal/tui/ddlform` | Ventanas de estructura, comunes a la pantalla de conexiones y a la vista de base: formulario de base, editor de tabla (columnas, índices, relaciones y opciones), vista del SQL y confirmación según el modo. |
 | `internal/config` | Rutas XDG; lee y guarda `connections.toml` (carpetas, grupos, conexiones) de forma atómica; historial de uso; preferencias de la interfaz (`prefs.toml`: orden y uso de tablas, espacio de trabajo de cada base); origen de contraseñas; detección de conexiones en `.env`. |
 | `internal/config/envfile` | Lector de archivos `.env` (comillas, multilínea, `${VAR}`); solo lee. |
-| `internal/session` | Motor de sesiones: resuelve lo que se pide abrir (nombre, URL o archivo), obtiene la contraseña sin guardarla, abre el túnel SSH si la conexión lo pide, abre con el adaptador, explica los errores y mantiene las conexiones abiertas. CLI y TUI conectan solo por aquí. |
+| `internal/session` | Motor de sesiones: resuelve lo que se pide abrir (nombre, URL o archivo), obtiene la contraseña (y la guarda/lee de la bóveda si está desbloqueada), abre el túnel SSH si la conexión lo pide, abre con el adaptador, explica los errores y mantiene las conexiones abiertas. CLI y TUI conectan solo por aquí. |
+| `internal/vault` | Bóveda local cifrada (`vault.enc` con Argon2id + XChaCha20-Poly1305) y agente en segundo plano (`agent.sock`) que retiene la llave derivada en memoria durante el TTL configurado. |
 | `internal/tunnel` | Túneles SSH: verifica la llave del servidor con `known_hosts`, entra con llave, agente o contraseña, lee los alias de `~/.ssh/config` y reenvía un puerto local (solo `127.0.0.1`) hasta la base; se reconecta solo tras un corte. No sabe de motores. |
 | `internal/tunnel/tunneltest` | Servidor SSH de prueba en el mismo proceso y arranque del `sshd` del sistema para las pruebas de integración. |
 | `internal/dsn` | Convierte URL o ruta de archivo en `driver.ConnConfig`. Solo consulta el registro. |

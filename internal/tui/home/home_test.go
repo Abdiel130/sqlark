@@ -17,6 +17,7 @@ import (
 	"github.com/Abdiel130/sqlark/internal/config"
 	_ "github.com/Abdiel130/sqlark/internal/drivers/all"
 	"github.com/Abdiel130/sqlark/internal/theme"
+	"github.com/Abdiel130/sqlark/internal/vault"
 )
 
 // drain corre las tareas como lo haría Bubble Tea, pero en orden y sin
@@ -693,5 +694,49 @@ func TestRatonEnElArbol(t *testing.T) {
 	drain(m, m.Mouse(tea.MouseWheelMsg{X: 6, Y: 10, Button: tea.MouseWheelUp}))
 	if m.cur >= before {
 		t.Error("la rueda sube")
+	}
+}
+
+func TestDetalleRenombrarYQuitarEnBoveda(t *testing.T) {
+	v := vault.New(filepath.Join(t.TempDir(), "vault.enc"), vault.NewMemoryCache(), time.Hour)
+	if err := v.Create("maestra-123456"); err != nil {
+		t.Fatal(err)
+	}
+	_ = v.SetDB("mi-db", "secreto-99")
+
+	store := config.NewMemoryStore(&config.File{
+		Connections: []config.Connection{{
+			Name: "mi-db", Driver: "mysql", Host: "127.0.0.1", User: "root",
+		}},
+	})
+	m := New(theme.Default(), "0.0.0", Options{Store: store, Vault: v, Timeout: 2 * time.Second})
+	t.Cleanup(func() { _ = m.Close() })
+	m.Resize(120, 40)
+
+	selectName(t, m, "mi-db")
+	if s := screen(m); !strings.Contains(s, "guardada en la bóveda") {
+		t.Errorf("el detalle debe indicar que la contraseña está en la bóveda:\n%s", s)
+	}
+
+	// Renombrar la conexión mueve el secreto en la bóveda.
+	press(m, "e")
+	formTo(t, m, fName)
+	press(m, "-2")
+	ctrl(m, 's')
+	if m.modal != nil {
+		t.Fatalf("error al renombrar: %q", m.modal.(*connForm).err)
+	}
+	if _, ok := v.GetDB("mi-db"); ok {
+		t.Error("el nombre viejo no debe quedar en la bóveda")
+	}
+	if pw, ok := v.GetDB("mi-db-2"); !ok || pw != "secreto-99" {
+		t.Errorf("el secreto debe seguir bajo el nombre nuevo: %q %v", pw, ok)
+	}
+
+	// Quitar la conexión borra el secreto de la bóveda.
+	selectName(t, m, "mi-db-2")
+	press(m, "d", "enter")
+	if _, ok := v.GetDB("mi-db-2"); ok {
+		t.Error("al quitar la conexión debe borrarse su secreto de la bóveda")
 	}
 }

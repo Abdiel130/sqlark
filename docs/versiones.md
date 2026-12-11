@@ -36,8 +36,9 @@ binario (`engine_version.go`, `EngineVersion()`). `sqlark version` muestra todos
 | `transfer` | `internal/transfer` | Importar y exportar: carga de guiones `.sql`, respaldo SQL y exportación a CSV o JSON (incluye `script`). |
 | `session` | `internal/session` | Sesiones: abrir, reutilizar y cerrar conexiones; contraseñas y explicación de errores. |
 | `tunnel` | `internal/tunnel` | Túneles SSH: verificación de servidores conocidos, llaves, agente y contraseña, alias de `~/.ssh/config`, reenvío del puerto local y reconexión. |
+| `vault` | `internal/vault` | Bóveda local cifrada (Argon2id + XChaCha20-Poly1305) y agente de llaves en memoria con expiración configurable. |
 | `theme` | `internal/theme` | Identidad visual: paleta, estilos, glifos y color de cada motor. MAYOR = cambio de papeles de la paleta que obliga a tocar la interfaz. |
-| `tui` | `internal/tui` | Interfaz interactiva (incluye `fx`, `splash`, `home`, `dbview`, `ddlform` y `transferform`). |
+| `tui` | `internal/tui` | Interfaz interactiva (incluye `fx`, `vaultgate`, `splash`, `home`, `dbview`, `ddlform` y `transferform`). |
 | `drivers/mysql` | `internal/drivers/mysql` | Adaptador MySQL / MariaDB. |
 | `drivers/sqlite` | `internal/drivers/sqlite` | Adaptador SQLite. |
 | `drivers/postgres` | `internal/drivers/postgres` | Adaptador PostgreSQL (planeado, `0.0.0`). |

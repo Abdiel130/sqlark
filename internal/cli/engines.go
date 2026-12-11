@@ -14,6 +14,7 @@ import (
 	"github.com/Abdiel130/sqlark/internal/transfer"
 	"github.com/Abdiel130/sqlark/internal/tui"
 	"github.com/Abdiel130/sqlark/internal/tunnel"
+	"github.com/Abdiel130/sqlark/internal/vault"
 )
 
 // engine es un motor versionado de sqlark (ver docs/versiones.md).
@@ -38,5 +39,6 @@ var engines = []engine{
 	{"theme", "identidad visual: paleta Alba, estilos, glifos y color de cada motor", theme.EngineVersion},
 	{"transfer", "importar y exportar: correr guiones .sql, respaldar bases y exportar a CSV o JSON", transfer.EngineVersion},
 	{"tunnel", "túneles SSH: llegar a bases que solo se alcanzan desde un servidor", tunnel.EngineVersion},
+	{"vault", "bóveda local cifrada (Argon2id + XChaCha20-Poly1305) y agente de llaves", vault.EngineVersion},
 	{"tui", "interfaz interactiva: arranque animado y pantalla de conexiones", tui.EngineVersion},
 }

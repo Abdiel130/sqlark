@@ -486,13 +486,19 @@ func (p *passwordModal) view(m *Model) (string, []string, int) {
 		}
 	}
 	body = append(body, t.Muted.Render("Contraseña de ")+t.Text.Render(who+p.conn), p.pw.view(m, true, w-4), "")
+	vaultHint := "Se recuerda solo mientras sqlark esté abierto; nunca se guarda."
+	vaultSaveHint := "Se recuerda solo mientras sqlark esté abierto; para no escribirla cada vez, indica en la conexión una variable o un comando."
+	if m.vault != nil && m.vault.IsUnlocked() {
+		vaultHint = "Al conectar se guardará cifrada en tu bóveda local."
+		vaultSaveHint = "Al conectar se guardará cifrada en tu bóveda local para no pedirla de nuevo."
+	}
 	switch {
 	case p.wrong:
 		body = append(body, t.Danger.Render("El servidor rechazó la contraseña. Intenta de nuevo."))
 	case p.asked:
-		body = append(body, wrap(t.Faint.Render, "Déjala vacía si el usuario no tiene contraseña. Se recuerda solo mientras sqlark esté abierto; nunca se guarda.", w-4)...)
+		body = append(body, wrap(t.Faint.Render, "Déjala vacía si el usuario no tiene contraseña. "+vaultHint, w-4)...)
 	default:
-		body = append(body, wrap(t.Faint.Render, "El servidor pide contraseña. Se recuerda solo mientras sqlark esté abierto; para no escribirla cada vez, indica en la conexión una variable o un comando.", w-4)...)
+		body = append(body, wrap(t.Faint.Render, "El servidor pide contraseña. "+vaultSaveHint, w-4)...)
 	}
 	return "Contraseña", body, w
 }
@@ -507,9 +513,12 @@ func (p *passwordModal) sshView(m *Model, w int) (string, []string, int) {
 		t.Muted.Render("Contraseña SSH de ") + t.Text.Render(server) + t.Faint.Render("  "+theme.GlyphDot+"  "+p.conn),
 		p.pw.view(m, true, w-4), "",
 	}
-	if p.wrong {
+	switch {
+	case p.wrong:
 		body = append(body, t.Danger.Render("El servidor SSH la rechazó. Intenta de nuevo."))
-	} else {
+	case m.vault != nil && m.vault.IsUnlocked():
+		body = append(body, wrap(t.Faint.Render, "El servidor SSH pide contraseña, o tu llave está cifrada y falta su frase. Al conectar se guardará cifrada en tu bóveda local.", w-4)...)
+	default:
 		body = append(body, wrap(t.Faint.Render, "El servidor SSH pide contraseña, o tu llave está cifrada y falta su frase. Se recuerda solo mientras sqlark esté abierto; para no escribirla, indica en la conexión una variable o un comando, o carga la llave en el agente.", w-4)...)
 	}
 	return "Túnel SSH", body, w
@@ -593,7 +602,13 @@ func newRemoveConfirm(n *Node) modal {
 			r.lines = append(r.lines, "", "Sale de "+n.Conn.EnvFile+": revisar la carpeta de nuevo puede volver a agregarla.")
 		}
 		r.apply = func(f *config.File) error { return f.RemoveConnection(name) }
-		r.after = func(m *Model) { _ = m.mgr.Forget(name); delete(m.conns, name) }
+		r.after = func(m *Model) {
+			_ = m.mgr.Forget(name)
+			delete(m.conns, name)
+			if m.vault != nil && m.vault.IsUnlocked() {
+				_ = m.vault.Delete(name)
+			}
+		}
 	case KindGroup:
 		name := n.Name
 		r.title = "Quitar el grupo " + name
@@ -872,6 +887,9 @@ func (helpModal) view(m *Model) (string, []string, int) {
 		row("m", "mover a grupo"),
 		row("r", "revisar carpeta de nuevo"),
 		row("d", "quitar de sqlark"),
+		"",
+		sec("BÓVEDA"),
+		row("L", "bloquear / abrir bóveda"),
 	}
 	var body []string
 	for i := range max(len(left), len(right)) {

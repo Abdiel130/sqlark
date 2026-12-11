@@ -28,6 +28,8 @@ import (
 	"github.com/Abdiel130/sqlark/internal/tui/home"
 	"github.com/Abdiel130/sqlark/internal/tui/splash"
 	"github.com/Abdiel130/sqlark/internal/tui/transferform"
+	"github.com/Abdiel130/sqlark/internal/tui/vaultgate"
+	"github.com/Abdiel130/sqlark/internal/vault"
 )
 
 // frameRate es la cadencia de las animaciones.
@@ -44,6 +46,8 @@ type Options struct {
 	Store config.Store
 	// Prefs guarda las preferencias de la interfaz (nil: prefs.toml).
 	Prefs config.PrefsStore
+	// Vault es la bóveda local cifrada (nil: se abre por defecto, salvo en Demo).
+	Vault *vault.Vault
 	// Timeout para conectar y listar (cero: el de la pantalla principal).
 	Timeout time.Duration
 
@@ -91,13 +95,25 @@ func Run(ctx context.Context, o Options) error {
 		}
 		o.Store = s
 	}
+	if !o.Demo && o.Vault == nil {
+		var prefs *config.Prefs
+		if p, err := o.Prefs.LoadPrefs(); err == nil {
+			prefs = p
+		}
+		if v, err := vault.OpenDefault(config.ResolveVaultTTL(prefs)); err == nil {
+			o.Vault = v
+		}
+	}
 	m := newModel(o)
 	defer m.home.Close()
 	_, err := tea.NewProgram(m, tea.WithContext(ctx), tea.WithInput(o.In), tea.WithOutput(o.Out)).Run()
 	if errors.Is(err, tea.ErrProgramKilled) && ctx.Err() != nil {
 		return nil
 	}
-	return err
+	if err != nil {
+		return err
+	}
+	return m.exitErr
 }
 
 type frameMsg time.Time
@@ -125,17 +141,23 @@ type curtain struct {
 }
 
 type model struct {
-	th      theme.Theme
-	w, h    int
-	start   time.Time
-	now     time.Time
-	splash  *splash.Splash // nil cuando terminó
-	home    *home.Model
-	db      *dbview.Model // nil en la pantalla principal
-	dbConn  string        // conexión de la vista de base abierta
-	curtain *curtain
-	prefs   config.PrefsStore
-	ticking bool
+	th             theme.Theme
+	version        string
+	w, h           int
+	start          time.Time
+	now            time.Time
+	vault          *vault.Vault
+	gate           *vaultgate.Gate // nil cuando la bóveda ya abrió o no aplica
+	splash         *splash.Splash  // nil cuando terminó
+	home           *home.Model
+	db             *dbview.Model // nil en la pantalla principal
+	dbConn         string        // conexión de la vista de base abierta
+	curtain        *curtain
+	prefs          config.PrefsStore
+	noSplash       bool
+	lockedFromHome bool
+	exitErr        error
+	ticking        bool
 	// poll enciende la lectura automática de la vista de base (las pruebas
 	// la apagan: corren las esperas de inmediato).
 	poll bool
@@ -146,8 +168,22 @@ func newModel(o Options) *model {
 	if o.Prefs == nil {
 		o.Prefs = config.NewMemoryPrefs()
 	}
-	m := &model{th: th, prefs: o.Prefs, poll: true, home: home.New(th, o.Version, home.Options{Store: o.Store, Timeout: o.Timeout})}
-	if !o.NoSplash {
+	m := &model{
+		th:       th,
+		version:  o.Version,
+		prefs:    o.Prefs,
+		vault:    o.Vault,
+		noSplash: o.NoSplash,
+		poll:     true,
+		home:     home.New(th, o.Version, home.Options{Store: o.Store, Vault: o.Vault, Timeout: o.Timeout}),
+	}
+	if o.Vault != nil && !o.Vault.UnlockFromCache() {
+		m.gate = vaultgate.New(th, o.Version, vaultgate.Options{
+			Store:       o.Vault,
+			QuickReveal: o.NoSplash,
+			AllowSkip:   !o.Vault.Exists(),
+		})
+	} else if !o.NoSplash {
 		m.splash = splash.New(th, o.Version)
 	}
 	return m
@@ -155,7 +191,7 @@ func newModel(o Options) *model {
 
 func (m *model) Init() tea.Cmd {
 	m.start = time.Now()
-	m.ticking = m.splash != nil
+	m.ticking = (m.gate != nil && m.gate.Animating()) || m.splash != nil
 	if m.ticking {
 		return tea.Batch(tea.RequestBackgroundColor, tick())
 	}
@@ -170,6 +206,9 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.db != nil {
 			m.db.Resize(m.w, m.h)
 		}
+		if m.gate != nil {
+			m.gate.Resize(m.w, m.h)
+		}
 		if m.splash != nil {
 			m.splash.Resize(m.w, m.h)
 		}
@@ -179,6 +218,9 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.db != nil {
 			m.db.SetTheme(m.th)
 		}
+		if m.gate != nil {
+			m.gate.SetTheme(m.th)
+		}
 		if m.splash != nil {
 			m.splash.SetTheme(m.th)
 		}
@@ -186,6 +228,15 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.ticking = false
 		now := time.Time(msg)
 		m.now = now
+		if m.gate != nil {
+			m.gate.Tick(now)
+			if m.gate.Done() {
+				if cmd := m.finishGate(now); cmd != nil {
+					return m, cmd
+				}
+			}
+			break
+		}
 		m.home.Tick(now)
 		if m.db != nil {
 			m.db.Tick(now)
@@ -203,6 +254,14 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.String() == "ctrl+c" {
 			return m, tea.Quit
 		}
+		if m.gate != nil {
+			cmd := m.gate.Update(msg)
+			var doneCmd tea.Cmd
+			if m.gate.Done() {
+				doneCmd = m.finishGate(time.Now())
+			}
+			return m, tea.Batch(cmd, doneCmd, m.keepTicking())
+		}
 		if m.splash != nil {
 			m.splash.Skip()
 			break
@@ -215,9 +274,10 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.home.Quit() {
 			return m, tea.Quit
 		}
+		m.checkHomeLock()
 		return m, tea.Batch(cmd, m.openDB(), m.keepTicking())
 	case tea.MouseMsg:
-		if m.splash != nil {
+		if m.gate != nil || m.splash != nil {
 			break
 		}
 		if m.db != nil {
@@ -227,6 +287,14 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		cmd := m.home.Mouse(msg)
 		return m, tea.Batch(cmd, m.openDB(), m.keepTicking())
 	default:
+		if m.gate != nil {
+			cmd := m.gate.Update(msg)
+			var doneCmd tea.Cmd
+			if m.gate.Done() {
+				doneCmd = m.finishGate(time.Now())
+			}
+			return m, tea.Batch(cmd, doneCmd, m.keepTicking())
+		}
 		// Resultados de tareas: cada pantalla toma los suyos e ignora el resto.
 		cmd := m.home.Update(msg)
 		var dbCmd tea.Cmd
@@ -236,6 +304,55 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, tea.Batch(cmd, dbCmd, m.openDB(), m.keepTicking())
 	}
 	return m, m.keepTicking()
+}
+
+func (m *model) finishGate(now time.Time) tea.Cmd {
+	out := m.gate.Outcome()
+	m.gate = nil
+	switch out {
+	case vaultgate.OutcomeQuit:
+		return tea.Quit
+	case vaultgate.OutcomeLockedOut:
+		m.exitErr = errors.New("demasiados intentos fallidos al abrir la bóveda")
+		return tea.Quit
+	case vaultgate.OutcomeUnlocked, vaultgate.OutcomeCreated:
+		if m.lockedFromHome {
+			m.lockedFromHome = false
+			m.home.NotifyUnlocked()
+			return nil
+		}
+		if !m.noSplash {
+			m.splash = splash.NewFromHorizon(m.th, m.version)
+			m.splash.Resize(m.w, m.h)
+			m.start = now
+		}
+	case vaultgate.OutcomeSkipped:
+		if m.lockedFromHome {
+			m.lockedFromHome = false
+			return nil
+		}
+		if !m.noSplash {
+			m.splash = splash.New(m.th, m.version)
+			m.splash.Resize(m.w, m.h)
+			m.start = now
+		}
+	}
+	return nil
+}
+
+func (m *model) checkHomeLock() {
+	if m.vault == nil || !m.home.TakeLock() {
+		return
+	}
+	_ = m.vault.Lock()
+	m.home.ClearSecrets()
+	m.lockedFromHome = true
+	m.gate = vaultgate.New(m.th, m.version, vaultgate.Options{
+		Store:       m.vault,
+		QuickReveal: true,
+		AllowSkip:   !m.vault.Exists(),
+	})
+	m.gate.Resize(m.w, m.h)
 }
 
 func (m *model) curtainDur() time.Duration {
@@ -330,7 +447,7 @@ func (m *model) afterDB() tea.Cmd {
 
 // keepTicking pide el siguiente cuadro solo si hay algo animándose.
 func (m *model) keepTicking() tea.Cmd {
-	busy := m.splash != nil || m.curtain != nil || m.home.Animating() || (m.db != nil && m.db.Animating())
+	busy := (m.gate != nil && m.gate.Animating()) || m.splash != nil || m.curtain != nil || m.home.Animating() || (m.db != nil && m.db.Animating())
 	if m.ticking || !busy {
 		return nil
 	}
@@ -341,11 +458,17 @@ func (m *model) keepTicking() tea.Cmd {
 func (m *model) View() tea.View {
 	var content string
 	if m.w > 0 && m.h > 0 {
-		lines := m.screen()
-		if m.splash != nil {
-			content = m.splash.Render(lines)
-		} else {
-			content = join(lines)
+		switch {
+		case m.gate != nil:
+			var homeLines []string
+			if m.noSplash || m.lockedFromHome {
+				homeLines = m.home.Lines()
+			}
+			content = m.gate.Render(homeLines)
+		case m.splash != nil:
+			content = m.splash.Render(m.screen())
+		default:
+			content = join(m.screen())
 		}
 	}
 	v := tea.NewView(content)
