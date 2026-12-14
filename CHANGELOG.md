@@ -1,4 +1,4 @@
-# version=0.7.0
+# version=0.8.0
 
 # Changelog
 
@@ -8,6 +8,42 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/)
 y el proyecto usa [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [Unreleased]
+
+## [0.8.0] - 2026-12-14
+
+Ahora sqlark te sugiere qué escribir mientras escribes SQL: tablas,
+columnas, valores y lo que corresponde según dónde está el cursor. Funciona
+en la consola, en el filtro y el orden de la barra de consulta y en el
+editor de tablas, con teclado o con el ratón. Las sugerencias usan la
+estructura real de tu base, que se lee en segundo plano solo cuando hace
+falta, así que escribir no se vuelve lento.
+
+### Added
+- **Autocompletado de SQL según el contexto**: al escribir aparece una
+  lista con lo que sigue: tablas después de FROM o JOIN, columnas de la
+  tabla o del alias que escribiste, operadores y AND/OR después de una
+  columna, y los valores permitidos de las columnas con opciones fijas o
+  de sí y no. Entiende alias, subconsultas y consultas con WITH
+  (complete 1.0.0, tui 0.10.0).
+- **Uniones sugeridas por relaciones**: después de JOIN se ofrece la unión
+  completa con su condición, armada con las llaves foráneas de tus tablas,
+  y las tablas relacionadas aparecen primero (complete 1.0.0).
+- **Funciones y palabras propias de cada motor**: se sugieren las
+  funciones, tipos y sentencias de MySQL, MariaDB y SQLite; al elegir una
+  función el cursor queda listo entre los paréntesis (driver 2.5.0,
+  adaptador mysql 1.5.0, adaptador sqlite 1.5.0, data 1.2.0).
+- **Teclado y ratón para elegir**: tab escribe la sugerencia, las flechas
+  y enter eligen otra, esc cierra la lista y ctrl+espacio la abre a mano;
+  con el ratón, un clic escribe la sugerencia y la rueda recorre la lista.
+  Si lo escrito ya está completo, tab sigue sangrando o pasando de campo
+  como siempre (tui 0.10.0, theme 0.5.0).
+- **Sugerencias en la barra de consulta y el editor de tablas**: el filtro
+  y el orden sugieren columnas, operadores y valores, y en el editor de
+  tablas se sugieren tipos, columnas de índices y relaciones y la tabla de
+  destino (tui 0.10.0).
+- **Ayuda del autocompletado**: la ayuda de atajos tiene un grupo nuevo
+  con las teclas del autocompletado y la lista de motores lo incluye
+  (tui 0.10.0, cli 1.6.1).
 
 ## [0.7.0] - 2026-12-11
 

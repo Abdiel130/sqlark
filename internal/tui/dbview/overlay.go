@@ -111,6 +111,13 @@ var helpGroups = []struct {
 		{"producción", "las escrituras siempre se previsualizan"},
 		{"E en resultados", "exportar el resultado a CSV o JSON"},
 	}},
+	{"Autocompletado", [][2]string{
+		{"al escribir", "tablas, columnas y lo que sigue según la posición"},
+		{"ctrl+espacio", "abrir las sugerencias"}, {"tab", "escribir la sugerencia"},
+		{"↑↓  enter", "elegir otra y escribirla"}, {"esc", "cerrar la lista"},
+		{"clic  rueda", "elegir con el ratón"},
+		{"también en", "filtro y orden de la barra, tipos y columnas de tablas"},
+	}},
 	{"Ratón", [][2]string{
 		{"clic", "elegir; en un título, ordenar"}, {"doble clic", "abrir o editar"}, {"rueda", "desplazar (shift: columnas)"},
 		{"arrastrar", "ancho del panel y orden de tablas"}, {"ctrl+clic", "relación o tabla en otra pestaña"},

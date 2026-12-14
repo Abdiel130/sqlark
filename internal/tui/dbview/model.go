@@ -105,7 +105,10 @@ type Model struct {
 
 	tables    []Table
 	tablesErr error
-	loadingT  bool
+	// complete es el autocompletado de la consola y la barra (nil hasta
+	// que se usa).
+	complete *autoComplete
+	loadingT bool
 	// refreshingT: la lista se vuelve a leer con f5 (sin la cascada).
 	refreshingT bool
 
@@ -416,6 +419,9 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 	case tea.PasteMsg:
 		if m.consoleOn && m.focus == focusMain && m.modal == nil && !m.console.onResults {
 			m.console.ta.insert(msg.Content)
+			if m.complete != nil {
+				m.complete.close()
+			}
 			break
 		}
 		cmd = m.paste(msg.Content)
@@ -439,6 +445,8 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 		cmd = m.onApplied(msg)
 	case consoleMsg:
 		cmd = m.onConsole(msg)
+	case describedMsg:
+		cmd = m.onDescribed(msg)
 	case sqlPreviewMsg:
 		cmd = m.onPreview(msg)
 	case sheetMsg:
@@ -460,6 +468,7 @@ func (m *Model) onTables(msg tablesMsg) tea.Cmd {
 		return nil
 	}
 	m.tables = msg.list
+	m.syncCatalog()
 	m.resort(!m.refreshingT)
 	m.refreshingT = false
 	if name := m.selectAfter; name != "" {
@@ -511,6 +520,7 @@ func (m *Model) onLoaded(msg loadedMsg) tea.Cmd {
 	}
 	if msg.schema != nil {
 		v.setSchema(msg.schema)
+		m.learnSchema(msg.schema)
 	}
 	if msg.err != nil {
 		if v.schema == nil {

@@ -356,6 +356,7 @@ func (m *Model) consoleLines(r rect) []string {
 		res = m.centered(cg.res, []string{
 			t.Muted.Render("Los resultados aparecen aquí"), "",
 			t.Hints("ctrl+r", "ejecutar", "f5", "todo", "ctrl+p", "vista previa"),
+			t.Hints("ctrl+espacio", "sugerencias", "tab", "completar"),
 		})
 	case o.sheet != nil:
 		o.sheet.v.focused = m.focus == focusMain && c.onResults && m.modal == nil
@@ -492,6 +493,11 @@ func oneLine(s string) string { return strings.Join(strings.Fields(s), " ") }
 func (m *Model) consoleKey(k tea.KeyPressMsg) tea.Cmd {
 	c := m.console
 	key := k.String()
+	if !c.onResults {
+		if cmd, done := m.consoleComplete(k); done {
+			return cmd
+		}
+	}
 	switch key {
 	case "ctrl+e":
 		return m.toggleConsole()
@@ -555,8 +561,9 @@ func (m *Model) consoleKey(k tea.KeyPressMsg) tea.Cmd {
 		return nil
 	}
 	cg := consoleLayout(m.geom().main)
+	before := c.ta.value()
 	c.ta.key(k, cg.editor.h)
-	return nil
+	return m.consoleTyped(k, before)
 }
 
 // leadingSpace es la sangría de la línea, para conservarla al partirla.

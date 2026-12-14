@@ -66,6 +66,10 @@ func (db *DB) Dialect() driver.Dialect { return db.d }
 // Syntax son las reglas léxicas del motor.
 func (db *DB) Syntax() driver.Syntax { return db.syn }
 
+// Vocabulary son las funciones, tipos y sentencias propias del motor, para
+// el autocompletado.
+func (db *DB) Vocabulary() driver.Vocabulary { return driver.VocabularyOf(db.d) }
+
 // Tables lista las tablas y vistas de la base.
 func (db *DB) Tables(ctx context.Context) ([]driver.TableInfo, error) {
 	return driver.ListTables(ctx, db.conn, db.driver, db.database)

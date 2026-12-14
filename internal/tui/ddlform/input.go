@@ -166,9 +166,9 @@ func wrap(s string, w int) []string {
 	return out
 }
 
-// complete devuelve lo que falta para completar prefix con la primera
+// remainder devuelve lo que falta para completar prefix con la primera
 // opción que empieza igual (sin distinguir mayúsculas).
-func complete(prefix string, options []string) string {
+func remainder(prefix string, options []string) string {
 	if prefix == "" {
 		return ""
 	}

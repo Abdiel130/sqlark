@@ -4,13 +4,13 @@
 package dbview
 
 import (
-	"regexp"
 	"strconv"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/Abdiel130/sqlark/internal/tui/fx"
+	"github.com/Abdiel130/sqlark/internal/tui/suggest"
 )
 
 // La barra de consulta rápida, abajo de los datos: el where, el orden y el
@@ -82,63 +82,13 @@ func (m *Model) barLine(v *tableView, w int) string {
 		}
 		ghost := ""
 		if active {
-			ghost = m.completion(v, s.field)
+			ghost = m.barGhost()
 		}
 		b.WriteString(in.view(t, s.w, active, ph, ghost, bg))
 		x = s.x + s.w
 	}
 	return fx.Fill(b.String(), p.Surface, w)
 }
-
-// completion sugiere cómo terminar la palabra del cursor: un nombre de
-// columna o, después de «columna = '», un valor del enum.
-func (m *Model) completion(v *tableView, field int) string {
-	if v.schema == nil || field == 2 {
-		return ""
-	}
-	in := v.field(field)
-	if in.pos != len(in.r) {
-		return ""
-	}
-	text := in.value()
-	if field == 0 {
-		if mm := enumRe.FindStringSubmatch(text); mm != nil {
-			if c := v.schema.Col(mm[1]); c >= 0 {
-				col := v.schema.Columns[c]
-				opts := col.Enum
-				if col.Kind == KindBool {
-					opts = []string{"1", "0"}
-				}
-				for _, o := range opts {
-					if strings.HasPrefix(strings.ToLower(o), strings.ToLower(mm[2])) && len(o) > len(mm[2]) {
-						return o[len(mm[2]):] + "'"
-					}
-				}
-			}
-			return ""
-		}
-	}
-	word := in.word()
-	if word == "" {
-		return ""
-	}
-	lw := strings.ToLower(word)
-	for _, c := range v.schema.Columns {
-		if strings.HasPrefix(strings.ToLower(c.Name), lw) && len(c.Name) > len(word) {
-			return c.Name[len(word):]
-		}
-	}
-	if field == 0 {
-		for _, kw := range []string{"and", "or", "like", "is null", "is not null", "not like", "in ("} {
-			if strings.HasPrefix(kw, lw) && len(kw) > len(word) {
-				return kw[len(word):]
-			}
-		}
-	}
-	return ""
-}
-
-var enumRe = regexp.MustCompile(`(\w+)\s*(?:=|!=|<>)\s*'([^']*)$`)
 
 func (m *Model) barKey(k tea.KeyPressMsg) tea.Cmd {
 	v := m.view()
@@ -163,21 +113,43 @@ func (m *Model) barKey(k tea.KeyPressMsg) tea.Cmd {
 		in.pos = len(in.r)
 	}
 	in := v.field(m.barField)
-	switch k.String() {
+	key := k.String()
+	if manual(key) {
+		return m.barSuggest(true)
+	}
+	if m.openFor(m.barTarget()) {
+		switch m.complete.pop.Key(key) {
+		case suggest.Accept:
+			return m.barAccept()
+		case suggest.Handled, suggest.Dismiss:
+			return nil
+		}
+	}
+	switch key {
 	case "esc":
+		m.ac().close()
 		v.whereIn.set(v.where)
 		v.orderIn.set(v.order)
 		v.limitIn.set(strconv.Itoa(v.limit))
 		m.focus = focusMain
 	case "enter":
+		m.ac().close()
 		return m.applyBar(v)
 	case "tab":
-		if gh := m.completion(v, m.barField); gh != "" {
-			in.insert(gh)
-			return nil
+		// Con la lista cerrada, Tab después de una palabra la completa.
+		if m.barField != 2 && in.word() != "" && in.pos == len(in.r) {
+			cmd := m.barSuggest(true)
+			if m.openFor(m.barTarget()) && m.complete.pop.Ready() {
+				if len(m.complete.pop.Result().Items) == 1 {
+					return tea.Batch(cmd, m.barAccept())
+				}
+				return cmd
+			}
 		}
+		m.ac().close()
 		next(1)
 	case "shift+tab":
+		m.ac().close()
 		next(-1)
 	case "up":
 		if m.barField == 0 && len(m.history) > 0 {
@@ -194,7 +166,15 @@ func (m *Model) barKey(k tea.KeyPressMsg) tea.Cmd {
 			}
 		}
 	default:
+		before, pos := in.value(), in.pos
 		in.key(k)
+		switch {
+		case m.barField == 2:
+		case in.value() != before && (invites(k) || keeps(k) && m.openFor(m.barTarget())):
+			return m.barSuggest(invites(k))
+		case in.value() != before, in.pos != pos:
+			m.ac().close()
+		}
 	}
 	return nil
 }

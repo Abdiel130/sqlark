@@ -32,6 +32,7 @@ type Source interface {
 // Lo implementa el motor de datos (*data.DB).
 type SQLRunner interface {
 	Syntax() driver.Syntax
+	Vocabulary() driver.Vocabulary
 	Split(script string) []data.Statement
 	Check(st data.Statement) error
 	Run(ctx context.Context, st data.Statement) (*data.Result, error)

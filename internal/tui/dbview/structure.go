@@ -90,6 +90,7 @@ func (m *Model) afterDDL(r ddlform.Result) tea.Cmd {
 		return nil
 	}
 	m.structChanged = true
+	m.forgetSchemas()
 	m.notify(r.Message(), toastOK)
 	switch r.Action {
 	case schema.Create:
