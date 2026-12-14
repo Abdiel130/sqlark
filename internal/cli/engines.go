@@ -4,6 +4,7 @@
 package cli
 
 import (
+	"github.com/Abdiel130/sqlark/internal/complete"
 	"github.com/Abdiel130/sqlark/internal/config"
 	"github.com/Abdiel130/sqlark/internal/data"
 	"github.com/Abdiel130/sqlark/internal/driver"
@@ -31,6 +32,7 @@ type engine struct {
 var engines = []engine{
 	{"driver", "contrato de adaptadores: interfaces, capacidades, registro y drivertest", driver.EngineVersion},
 	{"cli", "motor de comandos (sqlark ping, ls, drivers, conn, version)", EngineVersion},
+	{"complete", "autocompletado de SQL: tablas, columnas, palabras clave y uniones según la posición", complete.EngineVersion},
 	{"config", "conexiones guardadas (connections.toml) y origen de contraseñas", config.EngineVersion},
 	{"dsn", "interpretación de URLs y rutas de archivo", dsn.EngineVersion},
 	{"data", "motor de datos: páginas, guardado en transacción, SQL libre y vista previa", data.EngineVersion},

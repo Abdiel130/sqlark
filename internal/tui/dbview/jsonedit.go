@@ -9,6 +9,7 @@ import (
 	"errors"
 	"io"
 	"strings"
+	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -50,6 +51,19 @@ func (ta *textArea) value() string {
 		parts[i] = string(l)
 	}
 	return strings.Join(parts, "\n")
+}
+
+// setOffset pone el cursor en la posición off, en bytes de value().
+func (ta *textArea) setOffset(off int) {
+	for row, l := range ta.lines {
+		n := len(string(l))
+		if off <= n || row == len(ta.lines)-1 {
+			ta.row = row
+			ta.col = utf8.RuneCountInString(string(l)[:min(max(off, 0), n)])
+			return
+		}
+		off -= n + 1
+	}
 }
 
 func (ta *textArea) empty() bool { return len(ta.lines) == 1 && len(ta.lines[0]) == 0 }

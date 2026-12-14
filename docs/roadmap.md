@@ -57,6 +57,11 @@ Sin versión asignada todavía; el orden no implica prioridad.
   consulta, para sacar reportes a Excel (se planifica a fondo después).
 - Túnel SSH con saltos entre varios servidores.
 - Importar conexiones desde otros clientes.
+- Vista previa de escrituras en modo producción con opción de ver la
+  tabla completa: además de las filas que cambian, una consulta aparte
+  trae la tabla con todas sus columnas y muestra el antes y el después,
+  para revisar con más contexto que el cambio es correcto antes de
+  confirmarlo.
 
 ### Estabilidad
 

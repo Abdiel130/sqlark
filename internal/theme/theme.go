@@ -50,6 +50,15 @@ const (
 	GlyphSkel    = "━" // esqueleto mientras carga
 	GlyphNew     = "+" // abrir una pestaña nueva
 	GlyphClose   = "×" // cerrar la pestaña
+
+	// Tipos de sugerencia del autocompletado.
+	GlyphColumn   = "▪" // columna
+	GlyphKeyword  = "◇" // palabra clave
+	GlyphFunction = "ƒ" // función
+	GlyphType     = "τ" // tipo de columna
+	GlyphValue    = "◦" // valor (opción de un enum)
+	GlyphAlias    = "@" // alias de una tabla de la sentencia
+	GlyphSnippet  = "»" // fragmento armado (lista de columnas, unión)
 )
 
 // glyphSpin son los cuadros del indicador de espera: el sol que gira

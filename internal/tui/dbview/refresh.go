@@ -115,6 +115,7 @@ func (m *Model) refreshAll() tea.Cmd {
 		}
 	}
 	m.notify("Actualizando", toastInfo)
+	m.forgetSchemas()
 	cmd := m.loadTables()
 	m.refreshingT = true
 	v := m.view()

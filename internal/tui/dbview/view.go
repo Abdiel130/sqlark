@@ -210,6 +210,7 @@ func (m *Model) Lines() []string {
 	}
 	out = append(out, "", m.footer())
 	lines := fx.Fit(strings.Join(out, "\n"), m.w, m.h)
+	lines = m.completeOverlay(g, lines)
 	if m.edit != nil {
 		lines = m.edit.overlay(m, g, lines)
 	}

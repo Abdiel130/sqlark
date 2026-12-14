@@ -12,11 +12,14 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 
+	"github.com/Abdiel130/sqlark/internal/complete"
 	"github.com/Abdiel130/sqlark/internal/driver"
 	"github.com/Abdiel130/sqlark/internal/schema"
 	"github.com/Abdiel130/sqlark/internal/theme"
 	"github.com/Abdiel130/sqlark/internal/tui/fx"
+	"github.com/Abdiel130/sqlark/internal/tui/suggest"
 )
 
 // El editor de tabla: el nombre arriba y cuatro secciones (columnas,
@@ -59,6 +62,7 @@ type field struct {
 	toggle      func(f *tableForm, row int)
 	choices     func(f *tableForm) []pickItem
 	suggest     func(f *tableForm) []string
+	sugKind     complete.Kind // cómo se ven las sugerencias en la lista
 	// locked explica por qué la celda no se edita ("" si se puede).
 	locked func(f *tableForm, row int) string
 }
@@ -82,6 +86,7 @@ type tableForm struct {
 	top     int // primer renglón visible
 	editing bool
 	in      input
+	pop     suggest.Popup // sugerencias de la celda que se escribe
 	pick    *picker
 	undo    []snapshot
 	err     string
@@ -187,7 +192,7 @@ func (t *tableForm) buildFields() {
 		{title: "Tipo", width: 16, placeholder: "tipo", help: "Escribe el tipo; tab completa con los más comunes.",
 			get:     func(f *tableForm, r int) string { return col(f, r).Type },
 			set:     func(f *tableForm, r int, v string) { col(f, r).Type = strings.TrimSpace(v) },
-			suggest: func(f *tableForm) []string { return f.ch.Types }},
+			suggest: func(f *tableForm) []string { return f.ch.Types }, sugKind: complete.KindType},
 		{title: "Nulo", width: 4, kind: cellBool, help: "Acepta NULL.",
 			on:     func(f *tableForm, r int) bool { return col(f, r).Nullable },
 			toggle: func(f *tableForm, r int) { col(f, r).Nullable = !col(f, r).Nullable }},
@@ -226,7 +231,7 @@ func (t *tableForm) buildFields() {
 			help:    "Valor que el motor pone al actualizar la fila (CURRENT_TIMESTAMP).",
 			get:     func(f *tableForm, r int) string { return col(f, r).OnUpdate },
 			set:     func(f *tableForm, r int, v string) { col(f, r).OnUpdate = strings.TrimSpace(v) },
-			suggest: func(*tableForm) []string { return []string{"CURRENT_TIMESTAMP"} }})
+			suggest: func(*tableForm) []string { return []string{"CURRENT_TIMESTAMP"} }, sugKind: complete.KindKeyword})
 	}
 	cols = append(cols,
 		field{title: "Calculada", width: 16, placeholder: "—",
@@ -281,7 +286,7 @@ func (t *tableForm) buildFields() {
 				return strings.Join(parts, ", ")
 			},
 			set:     func(f *tableForm, r int, v string) { ix(f, r).Columns = parseParts(v) },
-			suggest: func(f *tableForm) []string { return f.columnNames() }},
+			suggest: func(f *tableForm) []string { return f.columnNames() }, sugKind: complete.KindColumn},
 		{title: "Único", width: 5, kind: cellBool, locked: rawLock, help: "No acepta valores repetidos.",
 			on:     func(f *tableForm, r int) bool { return ix(f, r).Unique },
 			toggle: func(f *tableForm, r int) { ix(f, r).Unique = !ix(f, r).Unique }},
@@ -315,11 +320,11 @@ func (t *tableForm) buildFields() {
 		{title: "Columnas", width: 18, placeholder: "a, b",
 			get:     func(f *tableForm, r int) string { return strings.Join(fk(f, r).Columns, ", ") },
 			set:     func(f *tableForm, r int, v string) { fk(f, r).Columns = parseNames(v) },
-			suggest: func(f *tableForm) []string { return f.columnNames() }},
+			suggest: func(f *tableForm) []string { return f.columnNames() }, sugKind: complete.KindColumn},
 		{title: "Apunta a", width: 20, placeholder: "tabla", help: "Tabla de destino; tab completa con las de la base.",
 			get:     func(f *tableForm, r int) string { return fk(f, r).RefTable },
 			set:     func(f *tableForm, r int, v string) { fk(f, r).RefTable = strings.TrimSpace(v) },
-			suggest: func(f *tableForm) []string { return f.tables }},
+			suggest: func(f *tableForm) []string { return f.tables }, sugKind: complete.KindTable},
 		{title: "Columnas destino", width: 18, placeholder: "id",
 			get: func(f *tableForm, r int) string { return strings.Join(fk(f, r).RefColumns, ", ") },
 			set: func(f *tableForm, r int, v string) { fk(f, r).RefColumns = parseNames(v) }},
@@ -644,17 +649,29 @@ func (t *tableForm) activate(onlyToggle bool) {
 		}
 		t.editing = true
 		t.in = newInput(f.get(t, r))
+		t.pop.Close()
 	}
 }
 
 func (t *tableForm) editKey(k tea.KeyPressMsg) {
 	f, _ := t.cell()
+	switch t.pop.Key(k.String()) {
+	case suggest.Accept:
+		t.acceptSuggestion()
+		return
+	case suggest.Handled, suggest.Dismiss:
+		return
+	}
 	switch k.String() {
 	case "esc":
 		t.editing = false
 		return
 	case "enter":
+		t.pop.Close()
 		t.commit()
+		return
+	case "ctrl+space", "ctrl+@":
+		t.suggestCell(f, true)
 		return
 	case "tab":
 		if f != nil && f.suggest != nil {
@@ -663,6 +680,7 @@ func (t *tableForm) editKey(k tea.KeyPressMsg) {
 				return
 			}
 		}
+		t.pop.Close()
 		// Como en una hoja de cálculo: se pasa a la celda siguiente y, si es
 		// de texto, se sigue escribiendo en ella.
 		t.commit()
@@ -676,7 +694,13 @@ func (t *tableForm) editKey(k tea.KeyPressMsg) {
 		}
 		return
 	}
+	before := t.in.value()
 	t.in.key(k)
+	if t.in.value() != before {
+		t.suggestCell(f, false)
+	} else {
+		t.pop.Close()
+	}
 }
 
 // ghost es lo que falta para completar la palabra que se escribe (en listas
@@ -693,7 +717,7 @@ func (t *tableForm) ghost(f *field) string {
 	if i := strings.LastIndex(v, ","); i >= 0 {
 		last = strings.TrimLeft(v[i+1:], " ")
 	}
-	return complete(last, f.suggest(t))
+	return remainder(last, f.suggest(t))
 }
 
 func (t *tableForm) commit() {
@@ -1022,6 +1046,7 @@ func (t *tableForm) gridView(th theme.Theme, w, room int) []string {
 		head += tt.Faint.Render(theme.GlyphMore)
 	}
 	out := []string{head}
+	caretX, caretY := -1, -1
 	rows := room - 1
 	if t.row < t.top {
 		t.top = t.row
@@ -1059,6 +1084,8 @@ func (t *tableForm) gridView(th theme.Theme, w, room int) []string {
 			switch {
 			case cur && t.editing:
 				cell = t.in.view(th, ws[i], true, f.placeholder, t.ghost(&f), bg)
+				caretX = ansi.StringWidth(line) + t.in.pos - max(t.in.pos-(ws[i]-1), 0)
+				caretY = len(out)
 			case f.kind == cellBool:
 				txt := yes(f.on(t, r))
 				if f.get != nil {
@@ -1106,6 +1133,16 @@ func (t *tableForm) gridView(th theme.Theme, w, room int) []string {
 	}
 	if n := t.removed(); n > 0 {
 		out = append(out, tt.Danger.Render(" "+theme.GlyphRemoved+" "+plural(n, "1 quitado", strconv.Itoa(n)+" quitados")+" (u deshace)"))
+	}
+	if t.editing && caretY >= 0 && t.pop.Open() {
+		// La lista de sugerencias ocupa el alto de la rejilla.
+		for len(out) < room {
+			out = append(out, "")
+		}
+		for i := range out {
+			out[i] = fx.PadRight(out[i], w)
+		}
+		out = t.pop.Overlay(th, out, caretX, caretY, 1, len(out))
 	}
 	return out
 }

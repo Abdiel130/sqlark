@@ -69,6 +69,11 @@ func (m *Model) mouse(msg tea.MouseMsg) tea.Cmd {
 		if mo.Button != tea.MouseLeft && mo.Button != tea.MouseMiddle {
 			return nil
 		}
+		if mo.Button == tea.MouseLeft {
+			if cmd, done := m.completeClick(mo.X, mo.Y); done {
+				return cmd
+			}
+		}
 		return m.clickAt(g, mo.X, mo.Y, mo.Button, mo.Mod)
 	}
 	return nil
@@ -311,6 +316,10 @@ func (m *Model) wheel(g geom, mo tea.Mouse) tea.Cmd {
 	if mo.Mod&tea.ModShift != 0 {
 		side = true
 		d = max(min(d, 1), -1)
+	}
+	// Sobre la lista del autocompletado, la rueda elige de uno en uno.
+	if !side && d != 0 && m.completeWheel(mo.X, mo.Y, max(min(d, 1), -1)) {
+		return nil
 	}
 	switch {
 	case g.side.w > 0 && g.side.has(mo.X, mo.Y):

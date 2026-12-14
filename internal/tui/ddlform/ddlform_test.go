@@ -287,3 +287,40 @@ func TestNombreDeIndiceNuevoNoSeRepite(t *testing.T) {
 		t.Fatalf("freeIndexName = %q", got)
 	}
 }
+
+func TestTipoSugiereConListaYFlechas(t *testing.T) {
+	c, info := base(t)
+	f := start(t, Request{Editor: schema.New(c, info, schema.ModeNormal), Kind: KindTable, Action: schema.Create})
+	press(f, "pagos", "enter", "n", "nota", "tab", "te")
+	tf := f.form.(*tableForm)
+	if !tf.pop.Open() {
+		t.Fatalf("al escribir el tipo se abre la lista: %s", screen(f))
+	}
+	if !strings.Contains(screen(f), tf.pop.Result().Items[0].Label) {
+		t.Errorf("la lista se ve en el formulario:\n%s", screen(f))
+	}
+	press(f, "tab")
+	if got := tf.in.value(); !strings.EqualFold(got, "TEXT") {
+		t.Fatalf("Tab escribe el tipo elegido: %q", got)
+	}
+	press(f, "enter")
+	if col := tf.def.Columns[len(tf.def.Columns)-1]; !strings.EqualFold(col.Type, "TEXT") {
+		t.Errorf("Enter guarda la celda: %+v", col)
+	}
+}
+
+func TestColumnasDeIndiceSugierenLaUltimaParte(t *testing.T) {
+	tf := &tableForm{def: &driver.TableDef{Columns: []driver.ColumnDef{{Name: "id"}, {Name: "nombre"}, {Name: "nivel"}}}}
+	f := &field{suggest: func(f *tableForm) []string { return f.columnNames() }}
+	tf.editing, tf.in = true, newInput("id, n")
+	tf.suggestCell(f, false)
+	if !tf.pop.Open() || len(tf.pop.Result().Items) != 2 {
+		t.Fatalf("sugiere las columnas que empiezan con n: %+v", tf.pop.Result())
+	}
+	tf.pop.Move(1)
+	want, _ := tf.pop.Selected()
+	tf.acceptSuggestion()
+	if got := tf.in.value(); got != "id, "+want.Label {
+		t.Errorf("solo cambia la última parte: %q", got)
+	}
+}
