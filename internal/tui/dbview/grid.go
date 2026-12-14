@@ -692,7 +692,12 @@ func (m *Model) gridKey(k tea.KeyPressMsg) tea.Cmd {
 	case "m":
 		v.toggleSel(v.col)
 	case "E":
-		return m.startExport(v.name, "")
+		return m.exportGrid(v)
+	case "I":
+		if v.sheet {
+			return nil
+		}
+		return m.startImport(v.name)
 	case ">", "ctrl+enter", "alt+enter":
 		return m.followCell(v)
 	case "<", "backspace":

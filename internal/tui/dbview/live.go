@@ -25,6 +25,7 @@ type LiveSource struct {
 var (
 	_ Source    = (*LiveSource)(nil)
 	_ SQLSource = (*LiveSource)(nil)
+	_ Selector  = (*LiveSource)(nil)
 )
 
 // NewLiveSource crea la fuente sobre una base abierta.
@@ -104,6 +105,16 @@ func (s *LiveSource) Query(ctx context.Context, q Query) (*Result, error) {
 		return nil, err
 	}
 	return &Result{Rows: p.Rows, Total: int(p.Total), Capped: p.Capped, More: p.More, Elapsed: p.Elapsed}, nil
+}
+
+// SelectQuery es la consulta que lee la tabla entera con las columnas, el
+// filtro y el orden de la rejilla (para exportar lo que se ve).
+func (s *LiveSource) SelectQuery(ctx context.Context, table string, columns []string, where, order string) (string, error) {
+	ds, err := s.schema(ctx, table)
+	if err != nil {
+		return "", err
+	}
+	return s.db.SelectQuery(ds, columns, where, order)
 }
 
 // Apply guarda los cambios de la tabla en una transacción.

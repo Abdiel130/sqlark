@@ -47,6 +47,13 @@ type SQLSource interface {
 	SQL() SQLRunner
 }
 
+// Selector arma la consulta que lee una tabla entera con las columnas, el
+// filtro y el orden de la rejilla: así se exporta lo que se ve. La demo no lo
+// tiene.
+type Selector interface {
+	SelectQuery(ctx context.Context, table string, columns []string, where, order string) (string, error)
+}
+
 // Table es una tabla o vista de la base.
 type Table struct {
 	Name    string

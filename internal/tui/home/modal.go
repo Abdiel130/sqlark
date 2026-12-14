@@ -874,7 +874,7 @@ func (helpModal) view(m *Model) (string, []string, int) {
 		row("d", "eliminar la base o tabla"),
 		"",
 		sec("IMPORTAR Y EXPORTAR"),
-		row("i", "correr un .sql (conexión: en la raíz)"),
+		row("i", "correr un .sql (conexión: en la raíz; tabla: cargar un CSV)"),
 		row("E", "exportar la base o tabla"),
 	}
 	right := []string{

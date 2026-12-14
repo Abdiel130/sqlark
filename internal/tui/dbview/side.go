@@ -422,6 +422,8 @@ func (m *Model) sideKey(k tea.KeyPressMsg) tea.Cmd {
 		return m.startDDL(schema.Drop, m.side.current())
 	case "E":
 		return m.startExport(m.side.current(), "")
+	case "i":
+		return m.startImport(m.side.current())
 	}
 	if cur := m.side.current(); cur != prev && cur != "" {
 		return m.show(cur, true)

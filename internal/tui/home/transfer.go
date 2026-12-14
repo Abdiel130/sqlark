@@ -85,6 +85,9 @@ func (m *Model) startTransfer(n *Node, kind transferform.Kind) tea.Cmd {
 		Database:   databaseOf(n),
 		Databases:  st.sess.Has(driver.CapDatabaseDDL),
 	}
+	if kind == transferform.Import && n.Kind == KindTable {
+		req.Table = n.Name // un CSV a la tabla
+	}
 	if kind == transferform.Export {
 		switch {
 		case n.Kind == KindTable:

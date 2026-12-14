@@ -543,6 +543,9 @@ func (m *Model) consoleKey(k tea.KeyPressMsg) tea.Cmd {
 				m.notify("Se exporta el resultado de una consulta de lectura", toastInfo)
 				return nil
 			}
+			if o.sheet != nil {
+				return m.exportSheet(o.sheet.v, o.stmt.Text)
+			}
 			return m.startExport("", o.stmt.Text)
 		}
 		if o := c.output(); o != nil && o.sheet != nil {

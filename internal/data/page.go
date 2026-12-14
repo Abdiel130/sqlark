@@ -5,6 +5,8 @@ package data
 
 import (
 	"context"
+	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -49,23 +51,8 @@ func (db *DB) Page(ctx context.Context, s *driver.TableSchema, q PageQuery) (*Pa
 	if q.Limit <= 0 {
 		q.Limit = 200
 	}
-	from := " FROM " + db.d.QuoteIdent(s.Name)
-	if w := strings.TrimSpace(q.Where); w != "" {
-		// El salto de línea cierra un posible comentario -- del usuario.
-		from += " WHERE (" + w + "\n)"
-	}
-	cols := make([]string, len(s.Columns))
-	for i, c := range s.Columns {
-		cols[i] = db.d.QuoteIdent(c.Name)
-	}
-	sel := "*"
-	if len(cols) > 0 {
-		sel = strings.Join(cols, ", ")
-	}
-	query := "SELECT " + sel + from
-	if o := strings.TrimSpace(q.Order); o != "" {
-		query += " ORDER BY " + o + "\n"
-	}
+	from := db.from(s, q.Where)
+	query := "SELECT " + db.columns(s, nil) + from + db.orderBy(q.Order)
 	// Una fila de más dice si hay otra página sin tener que contar.
 	query += " " + driver.Paginate(db.d, q.Limit+1, q.Offset)
 
@@ -109,4 +96,59 @@ func (db *DB) Page(ctx context.Context, s *driver.TableSchema, q PageQuery) (*Pa
 		}
 	}
 	return p, nil
+}
+
+// from es « FROM tabla [WHERE (filtro)]».
+func (db *DB) from(s *driver.TableSchema, where string) string {
+	from := " FROM " + db.d.QuoteIdent(s.Name)
+	if w := strings.TrimSpace(where); w != "" {
+		// El salto de línea cierra un posible comentario -- del usuario.
+		from += " WHERE (" + w + "\n)"
+	}
+	return from
+}
+
+// orderBy es « ORDER BY orden» (vacío sin orden).
+func (db *DB) orderBy(order string) string {
+	if o := strings.TrimSpace(order); o != "" {
+		return " ORDER BY " + o + "\n"
+	}
+	return ""
+}
+
+// columns es la lista de columnas del SELECT: las de names (o todas las del
+// esquema si va vacío), entrecomilladas.
+func (db *DB) columns(s *driver.TableSchema, names []string) string {
+	if len(names) == 0 {
+		for _, c := range s.Columns {
+			names = append(names, c.Name)
+		}
+	}
+	if len(names) == 0 {
+		return "*"
+	}
+	cols := make([]string, len(names))
+	for i, n := range names {
+		cols[i] = db.d.QuoteIdent(n)
+	}
+	return strings.Join(cols, ", ")
+}
+
+// SelectQuery es la consulta que lee la tabla entera con solo las columnas
+// columns (por nombre, en ese orden; vacío: todas), el filtro y el orden
+// como los escribe el usuario. Sirve para exportar lo que se ve en la
+// rejilla sin el límite de filas de la pantalla.
+func (db *DB) SelectQuery(s *driver.TableSchema, columns []string, where, order string) (string, error) {
+	if err := db.checkFragment("El filtro", where); err != nil {
+		return "", err
+	}
+	if err := db.checkFragment("El orden", order); err != nil {
+		return "", err
+	}
+	for _, n := range columns {
+		if !slices.ContainsFunc(s.Columns, func(c driver.Column) bool { return c.Name == n }) {
+			return "", fmt.Errorf("la tabla %s no tiene la columna «%s»", s.Name, n)
+		}
+	}
+	return "SELECT " + db.columns(s, columns) + db.from(s, where) + db.orderBy(order), nil
 }

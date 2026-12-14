@@ -1,4 +1,4 @@
-# version=0.8.0
+# version=0.9.0
 
 # Changelog
 
@@ -8,6 +8,45 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/)
 y el proyecto usa [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [Unreleased]
+
+## [0.9.0] - 2026-12-14
+
+Ahora puedes cargar un CSV en una tabla que ya existe y sacar tus datos a
+Excel. Al importar ves las primeras filas, eliges qué campo va a cada
+columna y todo se carga en una transacción: si una fila falla, sabes en
+qué línea y no queda nada a medias. Al exportar desde la rejilla sale justo
+lo que estás viendo. Importar desde Excel o JSON, y crear la tabla a partir
+del archivo, quedan para después de la 1.0.
+
+### Added
+- **Importar CSV a una tabla**: desde la tabla en el árbol, en la lista de
+  tablas o en sus datos eliges el archivo, ves las primeras filas y
+  revisas qué campo va a cada columna. El separador, el encabezado y la
+  codificación se detectan solos, y también lees archivos comprimidos
+  (transfer 1.1.0, data 1.3.0, tui 0.11.0).
+- **Insertar o actualizar por llave**: si eliges ese modo, las filas cuya
+  llave primaria ya existe se actualizan en lugar de fallar, y al terminar
+  ves cuántas son nuevas y cuántas cambiaron (data 1.3.0).
+- **Carga segura y con la línea del error**: las filas se cargan por lotes
+  en una sola transacción; si una falla se te dice su línea y no queda
+  ninguna. En producción confirmas escribiendo el nombre, y en solo
+  lectura no se importa (transfer 1.1.0, data 1.3.0).
+- **Importar CSV desde la terminal**: cargas un CSV en una tabla sin abrir
+  la interfaz, con el mismo emparejamiento por nombre o diciendo tú qué
+  campo va a cada columna (cli 1.7.0).
+- **Exportar a Excel**: una tabla, lo que ves en la rejilla o el resultado
+  de una consulta salen a XLSX con los números y las fechas como tales,
+  NULL como celda vacía y el encabezado fijo con filtro (transfer 1.1.0).
+- **Exportar lo que ves**: en los datos de una tabla se exportan solo las
+  columnas que elegiste, con tu filtro y tu orden y sin el límite de filas
+  de la pantalla; en la consola, las columnas elegidas del resultado. En
+  la terminal eliges columnas, filtro y orden al exportar una tabla
+  (data 1.3.0, tui 0.11.0, cli 1.7.0).
+
+### Fixed
+- **Exportaciones comprimidas**: al exportar una tabla o un resultado a un
+  archivo terminado en .gz ahora sí se comprime; antes quedaba como texto
+  normal con ese nombre (transfer 1.1.0).
 
 ## [0.8.0] - 2026-12-14
 

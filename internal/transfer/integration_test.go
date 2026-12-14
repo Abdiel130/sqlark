@@ -6,13 +6,17 @@
 package transfer
 
 import (
+	"archive/zip"
 	"bytes"
 	"context"
+	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/Abdiel130/sqlark/internal/data"
 	"github.com/Abdiel130/sqlark/internal/driver"
 	"github.com/Abdiel130/sqlark/internal/drivers/mysql"
 	"github.com/Abdiel130/sqlark/internal/dsn"
@@ -172,6 +176,8 @@ func TestIntegracionMySQL(t *testing.T) {
 			if !json || !strings.Contains(b.String(), `"foto": "0x00ff5c27220a"`) {
 				t.Errorf("JSON:\n%s", b.String())
 			}
+
+			csvRoundTrip(t, c, info)
 		})
 	}
 }
@@ -200,8 +206,85 @@ func same(t *testing.T, c driver.Conn, info driver.Info, a, b string) {
 func asCSV(t *testing.T, c driver.Conn, info driver.Info, db, q string) string {
 	t.Helper()
 	var b bytes.Buffer
-	if _, err := ExportQuery(context.Background(), c, info, db, q, FormatCSV, &b); err != nil {
+	if _, err := ExportQuery(context.Background(), c, info, db, q, nil, FormatCSV, &b); err != nil {
 		t.Fatalf("%s: %v", q, err)
 	}
 	return b.String()
+}
+
+// csvRoundTrip exporta clientes a CSV y XLSX y carga el CSV en una copia
+// vacía: insertar, luego insertar o actualizar (con ClientFoundRows, una
+// fila igual cuenta como encontrada).
+func csvRoundTrip(t *testing.T, c driver.Conn, info driver.Info) {
+	ctx := context.Background()
+	if _, err := Import(ctx, c, info, strings.NewReader("CREATE TABLE copia LIKE sqlark_xfer_a.clientes;"), 0, ImportOptions{Database: "sqlark_xfer_b"}); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "clientes.csv.gz")
+	if err := ExportFile(path, func(w io.Writer) error {
+		_, err := ExportTable(ctx, c, info, "sqlark_xfer_a", "clientes", FormatCSV, w)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	fi, err := Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := PeekCSV(fi, CSVOptions{}, 5)
+	if err != nil || !p.LooksLikeHeader {
+		t.Fatalf("PeekCSV: %v %+v", err, p)
+	}
+	o := p.Options
+	o.Header = true
+	p.Header, p.Rows = p.Rows[0], p.Rows[1:]
+	cols := []string{"id", "nombre", "nota", "saldo", "ratio", "f", "grande", "chico", "alta", "dia", "hora", "anio", "cuando", "foto", "datos", "tipo", "etiquetas", "bandera"}
+	var pick []CSVColumn
+	for i, f := range MatchColumns(cols, p, true) {
+		if f < 0 {
+			t.Fatalf("no se emparejó %s", cols[i])
+		}
+		pick = append(pick, CSVColumn{Column: cols[i], Field: f})
+	}
+	for _, mode := range []data.LoadMode{data.LoadInsert, data.LoadUpsert} {
+		res, err := ImportCSVFile(ctx, c, info, "sqlark_xfer_b", "copia", fi, CSVImportOptions{CSVOptions: o, Columns: pick, Mode: mode})
+		if err != nil {
+			t.Fatalf("modo %d: %v", mode, err)
+		}
+		if mode == data.LoadUpsert && (res.Updated != 3 || res.Inserted != 0) {
+			t.Errorf("insertar o actualizar: %+v", res)
+		}
+	}
+	// Un CSV no distingue NULL de vacío: el SET vacío vuelve como NULL.
+	q := "SELECT id, nombre, nota, saldo, ratio, f, grande, chico, alta, dia, hora, anio, cuando, HEX(foto) AS foto, datos, tipo, bandera + 0 AS bandera, doble FROM "
+	if a, b := asCSV(t, c, info, "sqlark_xfer_a", q+"clientes ORDER BY id"), asCSV(t, c, info, "sqlark_xfer_b", q+"copia ORDER BY id"); a != b {
+		t.Errorf("CSV de ida y vuelta:\n%s\n---\n%s", a, b)
+	}
+
+	// Una fila repetida falla, no deja nada y dice la línea.
+	bad := filepath.Join(t.TempDir(), "mal.csv")
+	if err := os.WriteFile(bad, []byte("id,nombre\n100,a\n1,b\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	fi, _ = Stat(bad)
+	_, err = ImportCSVFile(ctx, c, info, "sqlark_xfer_b", "copia", fi, CSVImportOptions{
+		CSVOptions: CSVOptions{Comma: ',', Header: true}, Columns: []CSVColumn{{Column: "id", Field: 0}, {Column: "nombre", Field: 1}},
+	})
+	var re *data.RowError
+	if !errors.As(err, &re) || re.Line != 3 {
+		t.Errorf("error con línea: %v", err)
+	}
+	if got := asCSV(t, c, info, "sqlark_xfer_b", "SELECT COUNT(*) AS n FROM copia"); got != "n\n3\n" {
+		t.Errorf("tras el error: %q", got)
+	}
+
+	// XLSX de la tabla: se abre como zip y trae todas las filas.
+	var x bytes.Buffer
+	n, err := ExportTable(ctx, c, info, "sqlark_xfer_a", "clientes", FormatXLSX, &x)
+	if err != nil || n != 3 {
+		t.Fatalf("XLSX: %d %v", n, err)
+	}
+	if _, err := zip.NewReader(bytes.NewReader(x.Bytes()), int64(x.Len())); err != nil {
+		t.Errorf("XLSX no es un zip: %v", err)
+	}
 }

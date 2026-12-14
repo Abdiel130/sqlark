@@ -305,7 +305,7 @@ func (m *Model) footer() string {
 	case n.Kind == KindDatabase:
 		hints = t.Hints(theme.GlyphEnter, "abrir", "→←", "tablas", "c", "tabla nueva", "i", "importar", "E", "exportar", "r", "recargar")
 	case n.Kind == KindTable:
-		hints = t.Hints(theme.GlyphEnter, "abrir", "c", "tabla nueva", "e", "editar", "d", "eliminar", "E", "exportar", "r", "recargar")
+		hints = t.Hints(theme.GlyphEnter, "abrir", "c", "tabla nueva", "e", "editar", "d", "eliminar", "i", "importar CSV", "E", "exportar")
 	case n.Kind == KindFolder:
 		hints = t.Hints("→←", "abrir/cerrar", "r", "revisar de nuevo", "d", "quitar", "a", "agregar", "/", "buscar")
 	default:
