@@ -65,7 +65,7 @@ func body(f *Flow) string {
 func rows(t *testing.T, c driver.Conn, info driver.Info, table string) string {
 	t.Helper()
 	var b strings.Builder
-	if _, err := transfer.ExportQuery(context.Background(), c, info, "", "SELECT count(*) AS n FROM "+table, transfer.FormatCSV, &b); err != nil {
+	if _, err := transfer.ExportQuery(context.Background(), c, info, "", "SELECT count(*) AS n FROM "+table, nil, transfer.FormatCSV, &b); err != nil {
 		t.Fatal(err)
 	}
 	return strings.TrimSpace(strings.TrimPrefix(b.String(), "n\n"))
@@ -166,7 +166,7 @@ func TestExportarPideReemplazarYGuarda(t *testing.T) {
 	}
 	f.Key(tea.KeyPressMsg{Code: 'u', Mod: tea.ModCtrl})
 	press(f, path, "enter")
-	if !strings.Contains(f.err, "CSV y JSON exportan una tabla") {
+	if !strings.Contains(f.err, "CSV, JSON y XLSX exportan una tabla") {
 		t.Fatalf("la base completa no va a CSV: %q", f.err)
 	}
 
@@ -216,7 +216,7 @@ func TestExportarResultadoSoloCSVoJSON(t *testing.T) {
 	dir := t.TempDir()
 	f.Key(tea.KeyPressMsg{Code: 'u', Mod: tea.ModCtrl})
 	press(f, filepath.Join(dir, "r.sql"), "enter")
-	if !strings.Contains(f.err, "CSV o JSON") {
+	if !strings.Contains(f.err, "CSV, JSON o XLSX") {
 		t.Fatalf("SQL no aplica a un resultado: %q", f.err)
 	}
 	f.Key(tea.KeyPressMsg{Code: 'u', Mod: tea.ModCtrl})
@@ -225,5 +225,86 @@ func TestExportarResultadoSoloCSVoJSON(t *testing.T) {
 	got, _ := os.ReadFile(path)
 	if f.failed || !strings.Contains(string(got), `{"n": 2}`) || strings.Contains(string(got), `{"n": 1}`) {
 		t.Errorf("JSON:\n%s\n%s", got, body(f))
+	}
+}
+
+func csvFile(t *testing.T, body string) string {
+	t.Helper()
+	p := filepath.Join(t.TempDir(), "datos.csv")
+	if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+func TestImportarCSVConColumnas(t *testing.T) {
+	c, info := openMemory(t)
+	run(t, c, info, "CREATE TABLE p (id INTEGER PRIMARY KEY, nombre TEXT NOT NULL, nota TEXT); INSERT INTO p VALUES (1, 'viejo', NULL);")
+	f := Start(Request{Kind: Import, Conn: c, Info: info, Mode: schema.ModeProduction, Connection: "ventas", Database: "main", Table: "p"})
+	if f.Title() != "Importar en la tabla p" {
+		t.Errorf("título: %q", f.Title())
+	}
+	press(f, csvFile(t, "Nombre;ID\nnuevo;1\notro;2\n"), "enter")
+	if f.stage != stMap {
+		t.Fatalf("debe pasar a las columnas: %v %q", f.stage, f.err)
+	}
+	b := body(f)
+	for _, want := range []string{"punto y coma", "nombre", "Nombre", "nuevo", "— no se carga"} {
+		if !strings.Contains(b, want) {
+			t.Errorf("falta %q en:\n%s", want, b)
+		}
+	}
+	press(f, "down", "down", "down", "right") // modo: insertar o actualizar
+	press(f, "enter")
+	if f.stage != stConfirm || !strings.Contains(body(f), "2 de 3 columnas") {
+		t.Fatalf("confirmación:\n%s\n%q", body(f), f.err)
+	}
+	press(f, "esc")
+	if f.stage != stMap {
+		t.Fatal("esc vuelve a las columnas")
+	}
+	press(f, "enter", f.target(), "enter")
+	if f.stage != stResult || f.failed {
+		t.Fatalf("resultado:\n%s", body(f))
+	}
+	if !strings.Contains(body(f), "1 filas nuevas · 1 actualizadas") || !f.Result().Changed {
+		t.Errorf("resumen:\n%s", body(f))
+	}
+	if rows(t, c, info, "p WHERE nombre IN ('nuevo', 'otro')") != "2" {
+		t.Error("no se cargaron las filas")
+	}
+}
+
+func TestImportarCSVRevisaLasColumnas(t *testing.T) {
+	c, info := openMemory(t)
+	run(t, c, info, "CREATE TABLE p (id INTEGER PRIMARY KEY, nombre TEXT NOT NULL); CREATE TABLE s (a TEXT);")
+	f := Start(Request{Kind: Import, Conn: c, Info: info, Connection: "x", Table: "p"})
+	press(f, csvFile(t, "id,otro\n1,x\n"), "enter")
+	press(f, "enter")
+	if f.stage != stMap || !strings.Contains(f.err, "falta el campo de nombre") {
+		t.Fatalf("debe pedir la columna obligatoria: %q", f.err)
+	}
+	f = Start(Request{Kind: Import, Conn: c, Info: info, Connection: "x", Table: "s"})
+	press(f, csvFile(t, "a\nx\n"), "enter", "down", "down", "down", "right", "enter")
+	if !strings.Contains(f.err, "no tiene llave primaria") {
+		t.Fatalf("sin llave no se actualiza: %q", f.err)
+	}
+	f = Start(Request{Kind: Import, Conn: c, Info: info, Connection: "x"})
+	press(f, csvFile(t, "a\nx\n"), "enter")
+	if !strings.Contains(f.err, "a una tabla") {
+		t.Fatalf("un CSV sin tabla: %q", f.err)
+	}
+}
+
+func TestImportarCSVFallaYDiceLaLinea(t *testing.T) {
+	c, info := openMemory(t)
+	run(t, c, info, "CREATE TABLE p (id INTEGER PRIMARY KEY, nombre TEXT NOT NULL);")
+	f := Start(Request{Kind: Import, Conn: c, Info: info, Connection: "x", Table: "p"})
+	press(f, csvFile(t, "id,nombre\n1,a\n1,b\n"), "enter", "enter", "s")
+	if f.stage != stResult || !f.failed || !strings.Contains(body(f), "línea 3") {
+		t.Fatalf("resultado:\n%s", body(f))
+	}
+	if rows(t, c, info, "p") != "0" {
+		t.Error("no debe quedar ninguna fila")
 	}
 }

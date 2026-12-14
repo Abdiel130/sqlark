@@ -5,6 +5,7 @@ package transfer
 
 import (
 	"bufio"
+	"compress/gzip"
 	"context"
 	"encoding/csv"
 	"encoding/hex"
@@ -21,7 +22,7 @@ import (
 )
 
 // Exportar escribe las filas de una tabla o de una consulta, con los valores
-// exactos (sin recortes), a CSV o JSON.
+// exactos (sin recortes), a CSV, JSON o XLSX.
 
 // Format es el formato de una exportación.
 type Format string
@@ -31,6 +32,7 @@ const (
 	FormatSQL  Format = "sql"
 	FormatCSV  Format = "csv"
 	FormatJSON Format = "json"
+	FormatXLSX Format = "xlsx"
 )
 
 // FormatOf deduce el formato por la extensión del archivo ("" si no la
@@ -44,6 +46,11 @@ func FormatOf(path string) Format {
 		return FormatCSV
 	case ".json":
 		return FormatJSON
+	case ".xlsx":
+		if strings.HasSuffix(strings.ToLower(path), ".gz") {
+			return "" // un XLSX ya va comprimido
+		}
+		return FormatXLSX
 	}
 	return ""
 }
@@ -51,10 +58,10 @@ func FormatOf(path string) Format {
 // ParseFormat lee el nombre de un formato.
 func ParseFormat(s string) (Format, error) {
 	switch f := Format(strings.ToLower(strings.TrimSpace(s))); f {
-	case FormatSQL, FormatCSV, FormatJSON:
+	case FormatSQL, FormatCSV, FormatJSON, FormatXLSX:
 		return f, nil
 	}
-	return "", fmt.Errorf("formato %q desconocido (sql, csv o json)", s)
+	return "", fmt.Errorf("formato %q desconocido (sql, csv, json o xlsx)", s)
 }
 
 // ExportTable escribe en w las filas de una tabla o vista.
@@ -88,11 +95,13 @@ func ExportTable(ctx context.Context, c driver.Conn, info driver.Info, database,
 	if err != nil {
 		return 0, err
 	}
-	return WriteRows(ctx, rows, f, w)
+	return WriteRows(ctx, rows, f, w, nil)
 }
 
 // ExportQuery escribe en w las filas de una consulta corrida en database.
-func ExportQuery(ctx context.Context, c driver.Conn, info driver.Info, database, query string, f Format, w io.Writer) (int64, error) {
+// cols elige las columnas del resultado (por posición, en ese orden); vacío:
+// todas.
+func ExportQuery(ctx context.Context, c driver.Conn, info driver.Info, database, query string, cols []int, f Format, w io.Writer) (int64, error) {
 	s, err := driver.SessionOf(ctx, c, info.Name, database)
 	if err != nil {
 		return 0, err
@@ -102,17 +111,28 @@ func ExportQuery(ctx context.Context, c driver.Conn, info driver.Info, database,
 	if err != nil {
 		return 0, err
 	}
-	return WriteRows(ctx, rows, f, w)
+	return WriteRows(ctx, rows, f, w, cols)
 }
 
 // ExportFile abre path para escribir (a un temporal que toma el nombre al
-// terminar bien) y le pasa el escritor a write.
+// terminar bien) y le pasa el escritor a write. Si path termina en .gz, lo
+// escrito se comprime.
 func ExportFile(path string, write func(w io.Writer) error) error {
 	tmp, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".*.tmp")
 	if err != nil {
 		return err
 	}
-	if err := write(tmp); err != nil {
+	var w io.Writer = tmp
+	var z *gzip.Writer
+	if strings.HasSuffix(strings.ToLower(path), ".gz") {
+		z = gzip.NewWriter(tmp)
+		w = z
+	}
+	err = write(w)
+	if err == nil && z != nil {
+		err = z.Close()
+	}
+	if err != nil {
 		_ = tmp.Close()
 		_ = os.Remove(tmp.Name())
 		return err
@@ -124,10 +144,21 @@ func ExportFile(path string, write func(w io.Writer) error) error {
 	return os.Rename(tmp.Name(), path)
 }
 
-// WriteRows escribe todas las filas de rows (y las cierra).
-func WriteRows(ctx context.Context, rows driver.Rows, f Format, w io.Writer) (int64, error) {
+// WriteRows escribe todas las filas de rows (y las cierra). pick elige las
+// columnas por posición, en ese orden (vacío: todas).
+func WriteRows(ctx context.Context, rows driver.Rows, f Format, w io.Writer, pick []int) (int64, error) {
 	defer func() { _ = rows.Close() }()
 	cols := rows.Columns()
+	if len(pick) > 0 {
+		sel := make([]driver.ResultColumn, len(pick))
+		for i, c := range pick {
+			if c < 0 || c >= len(cols) {
+				return 0, fmt.Errorf("el resultado no tiene la columna %d", c+1)
+			}
+			sel[i] = cols[c]
+		}
+		cols = sel
+	}
 	var out rowWriter
 	bw := bufio.NewWriterSize(w, 256<<10)
 	switch f {
@@ -135,8 +166,14 @@ func WriteRows(ctx context.Context, rows driver.Rows, f Format, w io.Writer) (in
 		out = newCSVWriter(bw, cols)
 	case FormatJSON:
 		out = newJSONWriter(bw, cols)
+	case FormatXLSX:
+		out = newXLSXWriter(bw, cols)
 	default:
-		return 0, fmt.Errorf("formato %q no sirve para filas (csv o json)", f)
+		return 0, fmt.Errorf("formato %q no sirve para filas (csv, json o xlsx)", f)
+	}
+	var picked []driver.Value
+	if len(pick) > 0 {
+		picked = make([]driver.Value, len(pick))
 	}
 	var n int64
 	for {
@@ -148,6 +185,15 @@ func WriteRows(ctx context.Context, rows driver.Rows, f Format, w io.Writer) (in
 			return n, err
 		}
 		for _, row := range batch {
+			if picked != nil {
+				for i, c := range pick {
+					picked[i] = driver.Value{Null: true}
+					if c < len(row) {
+						picked[i] = row[c]
+					}
+				}
+				row = picked
+			}
 			if err := out.row(row); err != nil {
 				return n, err
 			}

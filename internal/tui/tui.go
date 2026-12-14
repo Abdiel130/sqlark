@@ -412,10 +412,10 @@ func structure(req home.OpenRequest, demo bool) *schema.Editor {
 	return schema.New(req.Live, req.Info, schema.ModeOf(req.ReadOnly, req.Production))
 }
 
-// exporter es la base de lo que se pide al exportar desde la vista de base
-// (nil en la demostración o si el motor no exporta).
+// exporter es la base de lo que se pide al exportar o importar desde la
+// vista de base (nil en la demostración o si el motor no hace ninguna).
 func exporter(req home.OpenRequest, demo bool) *transferform.Request {
-	if demo || req.Live == nil || !req.Info.Has(driver.CapExport) {
+	if demo || req.Live == nil || !req.Info.Has(driver.CapExport) && !req.Info.Has(driver.CapImport) {
 		return nil
 	}
 	return &transferform.Request{

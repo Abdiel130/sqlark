@@ -31,10 +31,10 @@ binario (`engine_version.go`, `EngineVersion()`). `sqlark version` muestra todos
 | `cli` | `internal/cli` | Motor de comandos (`ping`, `ls`, `drivers`, `conn`, `import`, `export`, `version`). |
 | `config` | `internal/config` | Conexiones guardadas (`connections.toml`: carpetas, grupos y conexiones), historial de uso, origen de contraseñas y detección en `.env` (incluye `envfile`). MAYOR = formato del archivo. |
 | `complete` | `internal/complete` | Autocompletado de SQL: lee la sentencia del cursor y sugiere tablas, columnas, valores, funciones y palabras clave según la posición. |
-| `data` | `internal/data` | Motor de datos: páginas, guardado en transacción, SQL libre y vista previa (incluye `sqltext`). |
+| `data` | `internal/data` | Motor de datos: páginas, guardado en transacción, SQL libre, vista previa y carga de filas en lotes (incluye `sqltext`). |
 | `dsn` | `internal/dsn` | Interpretación de URLs y rutas de archivo. |
 | `schema` | `internal/schema` | Estructura: modos y confirmación de crear, editar y eliminar bases y tablas, y paso de los planes al adaptador. |
-| `transfer` | `internal/transfer` | Importar y exportar: carga de guiones `.sql`, respaldo SQL y exportación a CSV o JSON (incluye `script`). |
+| `transfer` | `internal/transfer` | Importar y exportar: carga de guiones `.sql`, respaldo SQL, exportación a CSV, JSON o XLSX e importación de CSV a una tabla (incluye `script`). |
 | `session` | `internal/session` | Sesiones: abrir, reutilizar y cerrar conexiones; contraseñas y explicación de errores. |
 | `tunnel` | `internal/tunnel` | Túneles SSH: verificación de servidores conocidos, llaves, agente y contraseña, alias de `~/.ssh/config`, reenvío del puerto local y reconexión. |
 | `vault` | `internal/vault` | Bóveda local cifrada (Argon2id + XChaCha20-Poly1305) y agente de llaves en memoria con expiración configurable. |

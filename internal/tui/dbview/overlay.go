@@ -90,7 +90,8 @@ var helpGroups = []struct {
 	{"Tablas", [][2]string{
 		{"/", "buscar tabla"}, {"o", "orden: inteligente, recientes, frecuentes, a-z, tuyo"}, {"p", "fijar arriba"},
 		{"K J", "mover (orden propio)"}, {"⏎", "abrir"}, {"r", "recargar lista"},
-		{"n  e  d", "crear, editar o eliminar tabla"}, {"E", "exportar la tabla (SQL, CSV o JSON)"},
+		{"n  e  d", "crear, editar o eliminar tabla"}, {"E", "exportar la tabla (SQL, CSV, JSON o XLSX)"},
+		{"i", "importar un CSV a la tabla"},
 	}},
 	{"Editar", [][2]string{
 		{"⏎ e", "editar celda"}, {"n  N", "fila nueva o copia de esta"}, {"d", "marcar para borrar"},
@@ -102,14 +103,15 @@ var helpGroups = []struct {
 		{"s", "ordenar por la columna"}, {"v", "un registro a la vez (←→ filas)"}, {"space", "ficha al lado"},
 		{"c  C", "copiar celda (o las elegidas) o fila"}, {"shift+←→ m", "elegir columnas (registro: shift+↑↓)"},
 		{"+ - =", "ancho de la columna"}, {"r", "volver a leer la tabla"},
-		{"f5", "actualizar todo (sola cada minuto)"},
+		{"f5", "actualizar todo (sola cada minuto)"}, {"E", "exportar lo que se ve (columnas, filtro, orden)"},
+		{"I", "importar un CSV a la tabla"},
 	}},
 	{"Consola SQL", [][2]string{
 		{"ctrl+e", "abrir o cerrar la consola"}, {"ctrl+r", "ejecutar la sentencia del cursor"},
 		{"f5  alt+r", "ejecutar todo (en una transacción)"}, {"ctrl+p", "vista previa de una escritura"},
 		{"esc", "cancelar lo que corre / ir a resultados"}, {"[ ]", "resultado anterior o siguiente"},
 		{"producción", "las escrituras siempre se previsualizan"},
-		{"E en resultados", "exportar el resultado a CSV o JSON"},
+		{"E en resultados", "exportar el resultado (o sus columnas elegidas)"},
 	}},
 	{"Autocompletado", [][2]string{
 		{"al escribir", "tablas, columnas y lo que sigue según la posición"},

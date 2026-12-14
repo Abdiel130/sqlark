@@ -112,13 +112,16 @@ encuentra una. Detalles en [docs/configuracion.md](docs/configuracion.md).
 
 ```sh
 sqlark export local --db app -o app.sql.gz          # respaldo SQL de la base (estructura y datos)
-sqlark export local --db app -t clientes -o c.csv   # una tabla a CSV (o .json)
+sqlark export local --db app -t clientes -o c.csv   # una tabla a CSV (o .json, .xlsx, .csv.gz)
+sqlark export local --db app -t clientes --columns id,nombre --where "saldo > 0" --order nombre -o c.xlsx
 sqlark export local --db app -q "SELECT …" -o r.json  # el resultado de una consulta
 sqlark export local --db app --no-data              # solo la estructura, a la salida estándar
 sqlark export local --db app --create-db -o app.sql # con CREATE DATABASE y USE
 sqlark import local respaldo.sql --db app_copia     # carga el guion en una base
 sqlark import local completo.sql                    # en la raíz del servidor (el guion elige sus bases)
 sqlark import local respaldo.sql --db app --continue  # sigue aunque una sentencia falle
+sqlark import local datos.csv --db app --table clientes  # carga un CSV en una tabla
+sqlark import local datos.csv --db app --table clientes --upsert --map id=1 --map nombre=Cliente
 ```
 
 El guion (`.sql` o `.sql.gz`) se lee de la máquina donde corre sqlark y se
@@ -129,9 +132,20 @@ escribir el nombre de la base (o de la conexión, si se carga en la raíz);
 sin terminal se pasa con `--confirm <nombre>` o, en modo normal, con `-y`.
 Una conexión de solo lectura no permite importar.
 
+Un CSV se carga en una tabla que ya existe: el separador, el encabezado y la
+codificación (UTF-8 o Windows-1252) se detectan, y cada campo va a la
+columna del mismo nombre (o en orden, sin encabezado) salvo que `--map`
+diga otra cosa. Todo va en una transacción: si una fila falla se dice su
+línea y no queda ninguna. Con `--upsert`, la fila cuya llave primaria ya
+existe se actualiza. En XLSX los números y las fechas quedan como tales y
+NULL es una celda vacía.
+
 En la interfaz: `i` importa y `E` exporta desde el árbol de conexiones
-(sobre la conexión, una base o una tabla); en la vista de base, `E` exporta
-la tabla, y sobre los resultados de la consola, el resultado.
+(sobre la conexión, una base o una tabla; `i` sobre una tabla carga un CSV
+con vista previa y emparejamiento de columnas). En la vista de base, `E`
+exporta la tabla o lo que se ve en la rejilla (columnas elegidas, filtro y
+orden), y sobre los resultados de la consola, el resultado; `i` en la lista
+de tablas (o `I` en los datos) importa un CSV a la tabla.
 
 ## Desarrollo
 

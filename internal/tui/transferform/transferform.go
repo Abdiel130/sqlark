@@ -39,7 +39,8 @@ type Kind int
 const (
 	// Import corre un guion .sql en la raíz del servidor o en una base.
 	Import Kind = iota
-	// Export respalda una base o una tabla en .sql, o una tabla en CSV o JSON.
+	// Export respalda una base o una tabla en .sql, o exporta una tabla, una
+	// selección o un resultado a CSV, JSON o XLSX.
 	Export
 )
 
@@ -56,9 +57,15 @@ type Request struct {
 	Database string
 	// Table es la tabla o vista a exportar (vacía: toda la base).
 	Table string
-	// Query exporta el resultado de esta consulta de lectura (CSV o JSON):
-	// se vuelve a correr completa, sin el límite de filas de la pantalla.
+	// Query exporta el resultado de esta consulta de lectura (CSV, JSON o
+	// XLSX): se vuelve a correr completa, sin el límite de filas de la
+	// pantalla. Con Table, es lo que se ve de esa tabla (Selection).
 	Query string
+	// Columns: solo estas columnas del resultado de Query, por posición.
+	Columns []int
+	// Selection describe lo que se eligió en la rejilla («3 columnas · con
+	// filtro»); vacío si se exporta todo.
+	Selection string
 	// Databases: el servidor crea bases (ofrece incluir CREATE DATABASE y
 	// el respaldo se nombra como la base). Sin esto (SQLite) se nombra como
 	// la conexión.
@@ -81,7 +88,9 @@ type Result struct {
 type stage int
 
 const (
-	stForm stage = iota
+	stForm    stage = iota
+	stLoading       // leyendo el CSV y la tabla
+	stMap           // CSV: opciones y columnas
 	stConfirm
 	stRunning
 	stResult
@@ -121,6 +130,8 @@ type Flow struct {
 	summary []string
 	failed  bool
 	result  Result
+	// csv: importar un CSV a Request.Table (nil en lo demás).
+	csv *csvState
 }
 
 // progress es el avance que escribe la tarea y lee la pantalla.
@@ -128,6 +139,7 @@ type progress struct {
 	mu   sync.Mutex
 	imp  transfer.Progress
 	dump transfer.DumpProgress
+	csv  transfer.CSVProgress
 }
 
 // Msg es el final de la tarea; la pantalla se lo devuelve con Handle.
@@ -136,6 +148,9 @@ type Msg struct {
 	imp     transfer.ImportResult
 	dump    transfer.DumpResult
 	rows    int64
+	peek    transfer.CSVPreview
+	table   *driver.TableSchema
+	csvRes  transfer.CSVResult
 	path    string
 	err     error
 	elapsed time.Duration
@@ -169,6 +184,8 @@ func Start(req Request) *Flow {
 func (f *Flow) suggest() string {
 	name, ext := f.req.Connection, ".sql"
 	switch {
+	case f.req.Query != "" && f.req.Table != "":
+		name, ext = f.req.Table, ".csv"
 	case f.req.Query != "":
 		name, ext = "consulta", ".csv"
 	case f.req.Table != "":
@@ -220,6 +237,8 @@ func (f *Flow) format() transfer.Format {
 // fields es cuántos campos tiene el formulario.
 func (f *Flow) fields() int {
 	switch {
+	case f.req.Kind == Import && f.req.Table != "":
+		return 1
 	case f.req.Kind == Import:
 		return 2
 	case f.req.Query != "" || f.format() != transfer.FormatSQL:
@@ -235,6 +254,12 @@ func (f *Flow) Key(k tea.KeyPressMsg) tea.Cmd {
 	switch f.stage {
 	case stForm:
 		return f.formKey(k)
+	case stMap:
+		return f.mapKey(k)
+	case stLoading:
+		if k.String() == "esc" {
+			f.stage = stForm
+		}
 	case stConfirm:
 		return f.confirmKey(k)
 	case stRunning:
@@ -301,17 +326,26 @@ func (f *Flow) submit() tea.Cmd {
 			return nil
 		}
 		f.file = fi
+		isCSV := transfer.FormatOf(fi.Path) == transfer.FormatCSV
+		switch {
+		case isCSV && f.req.Table != "":
+			return f.peekCSV()
+		case isCSV:
+			f.err = "Un CSV se importa a una tabla: ábrelo desde la tabla (i en la lista de tablas)."
+			return nil
+		}
+		f.csv = nil
 		f.name = ddlform.NewField("")
 		f.stage = stConfirm
 		return nil
 	}
 	path := f.fullPath()
 	if f.req.Query != "" && f.format() == transfer.FormatSQL {
-		f.err = "Un resultado se exporta a CSV o JSON: termina el archivo en .csv o .json."
+		f.err = "Un resultado se exporta a CSV, JSON o XLSX: termina el archivo en .csv, .json o .xlsx."
 		return nil
 	}
 	if f.format() != transfer.FormatSQL && f.req.Table == "" && f.req.Query == "" {
-		f.err = "CSV y JSON exportan una tabla: para la base completa usa .sql o .sql.gz."
+		f.err = "CSV, JSON y XLSX exportan una tabla: para la base completa usa .sql o .sql.gz."
 		return nil
 	}
 	exists, err := transfer.CheckOutput(path)
@@ -331,6 +365,9 @@ func (f *Flow) confirmKey(k tea.KeyPressMsg) tea.Cmd {
 	how := transfer.ImportConfirm(f.req.Mode)
 	if k.String() == "esc" {
 		f.stage = stForm
+		if f.csv != nil {
+			f.stage = stMap
+		}
 		f.err = ""
 		return nil
 	}
@@ -352,6 +389,9 @@ func (f *Flow) confirmKey(k tea.KeyPressMsg) tea.Cmd {
 		return f.run()
 	case "n", "N", "q":
 		f.stage = stForm
+		if f.csv != nil {
+			f.stage = stMap
+		}
 	}
 	return nil
 }
@@ -375,6 +415,9 @@ func (f *Flow) run() tea.Cmd {
 	f.since = time.Now()
 	ctx, cancel := context.WithCancel(context.Background())
 	f.cancel = cancel
+	if f.csv != nil {
+		return f.runCSV(ctx, cancel)
+	}
 	req, p := f.req, &f.prog
 	path := f.fullPath()
 	if f.req.Kind == Import {
@@ -416,7 +459,7 @@ func (f *Flow) run() tea.Cmd {
 		case req.Query != "":
 			msg.err = transfer.ExportFile(path, func(w io.Writer) error {
 				var err error
-				msg.rows, err = transfer.ExportQuery(ctx, req.Conn, req.Info, req.Database, req.Query, format, w)
+				msg.rows, err = transfer.ExportQuery(ctx, req.Conn, req.Info, req.Database, req.Query, req.Columns, format, w)
 				return err
 			})
 		case format == transfer.FormatSQL:
@@ -435,11 +478,19 @@ func (f *Flow) run() tea.Cmd {
 
 // Handle recibe el final de la tarea y arma el resumen.
 func (f *Flow) Handle(msg Msg) tea.Cmd {
+	if msg.f == f && f.stage == stLoading && msg.path == f.file.Path {
+		f.onPeek(msg)
+		return nil
+	}
 	if msg.f != f || f.stage != stRunning {
 		return nil
 	}
 	f.cancel = nil
 	f.stage = stResult
+	if f.csv != nil {
+		f.csvDone(msg)
+		return nil
+	}
 	took := msg.elapsed.Round(10 * time.Millisecond).String()
 	canceled := errors.Is(msg.err, context.Canceled)
 	f.failed = msg.err != nil
@@ -501,12 +552,21 @@ func (f *Flow) Handle(msg Msg) tea.Cmd {
 // Title es el título de la ventana.
 func (f *Flow) Title() string {
 	if f.req.Kind == Import {
+		if f.req.Table != "" {
+			return "Importar en la tabla " + f.req.Table
+		}
 		if f.req.Database == "" {
 			return "Importar en " + f.req.Connection
 		}
 		return "Importar en la base " + f.req.Database
 	}
 	switch {
+	case f.req.Selection != "" && f.req.Table != "":
+		return "Exportar la selección de " + f.req.Table
+	case f.req.Selection != "":
+		return "Exportar la selección del resultado"
+	case f.req.Query != "" && f.req.Table != "":
+		return "Exportar la tabla " + f.req.Table
 	case f.req.Query != "":
 		return "Exportar el resultado"
 	case f.req.Table != "":
@@ -524,6 +584,10 @@ func (f *Flow) Body(th theme.Theme, w, h int) []string {
 	switch f.stage {
 	case stForm:
 		out = f.formView(th, w)
+	case stLoading:
+		out = f.loadingView(th, w)
+	case stMap:
+		out = f.mapView(th, w, h-2)
 	case stConfirm:
 		out = f.confirmView(th, w)
 	case stRunning:
@@ -545,12 +609,23 @@ func (f *Flow) Body(th theme.Theme, w, h int) []string {
 
 func (f *Flow) formView(th theme.Theme, w int) []string {
 	label := "ARCHIVO .SQL O .SQL.GZ EN ESTA MÁQUINA"
+	if f.req.Table != "" {
+		label = "ARCHIVO .CSV (O .CSV.GZ) EN ESTA MÁQUINA"
+	}
 	if f.req.Kind == Export {
 		label = "GUARDAR EN"
 	}
 	out := []string{
 		th.Section.Render(label),
 		f.path.View(th, w, f.focus == 0, "/ruta/al/respaldo.sql", th.P.Raised),
+	}
+	if f.req.Kind == Import && f.req.Table != "" {
+		out[1] = f.path.View(th, w, f.focus == 0, "/ruta/a/los/datos.csv", th.P.Raised)
+		out = append(out, th.Faint.Render(ddlform.Cut("~ es tu carpeta personal · después eliges el separador y las columnas", w)))
+		if transfer.ImportConfirm(f.req.Mode) == schema.ConfirmName {
+			out = append(out, "", th.Warn.Render(theme.GlyphWarn+" ")+th.Text.Render("Conexión de producción: se confirma escribiendo el nombre."))
+		}
+		return out
 	}
 	if f.req.Kind == Import {
 		out = append(out, th.Faint.Render(ddlform.Cut("~ es tu carpeta personal · corre en "+f.where(), w)))
@@ -561,9 +636,12 @@ func (f *Flow) formView(th theme.Theme, w int) []string {
 		return out
 	}
 	ft := f.format()
-	exts := ".sql, .sql.gz, .csv o .json"
-	if f.req.Query != "" {
-		exts = ".csv o .json"
+	exts := ".sql, .sql.gz, .csv, .json o .xlsx"
+	if f.req.Selection != "" {
+		exts = ".csv, .json o .xlsx"
+		out = append([]string{th.Muted.Render(ddlform.Cut("Solo lo elegido: "+f.req.Selection+" · sin límite de filas", w)), ""}, out...)
+	} else if f.req.Query != "" {
+		exts = ".csv, .json o .xlsx"
 		lines := ddlform.Wrap(f.req.Query, w)
 		if len(lines) > 3 {
 			lines = lines[:3]
@@ -608,6 +686,9 @@ func cursor(th theme.Theme, focused bool) string {
 }
 
 func (f *Flow) confirmView(th theme.Theme, w int) []string {
+	if f.csv != nil {
+		return f.csvConfirmView(th, w)
+	}
 	var out []string
 	gz := ""
 	if f.file.Gzip {
@@ -634,6 +715,9 @@ func (f *Flow) runningView(th theme.Theme, w int) []string {
 	f.prog.mu.Lock()
 	imp, dump := f.prog.imp, f.prog.dump
 	f.prog.mu.Unlock()
+	if f.csv != nil {
+		return f.csvRunningView(th, w)
+	}
 	spin := th.Accent.Render(theme.Spin(time.Since(f.since)))
 	took := time.Since(f.since).Truncate(time.Second).String()
 	if f.req.Kind == Import {
@@ -695,6 +779,9 @@ func (f *Flow) Hints(th theme.Theme) string {
 		if f.req.Kind == Export {
 			verb = "exportar"
 		}
+		if f.req.Kind == Import && f.req.Table != "" {
+			return th.Hints(theme.GlyphEnter, "leer el archivo", "esc", "cancelar")
+		}
 		if f.focus > 0 {
 			return th.Hints(theme.GlyphEnter, verb, "espacio", "cambiar", "tab", "campo", "esc", "cancelar")
 		}
@@ -704,8 +791,10 @@ func (f *Flow) Hints(th theme.Theme) string {
 			return th.Hints(theme.GlyphEnter, "importar", "esc", "volver")
 		}
 		return th.Hints("s", "importar", "n", "volver")
-	case stRunning:
+	case stLoading, stRunning:
 		return th.Hints("esc", "cancelar")
+	case stMap:
+		return th.Hints(theme.GlyphEnter, "seguir", "↑↓", "opción", "← →", "cambiar", "esc", "volver")
 	}
 	return th.Hints(theme.GlyphEnter, "cerrar")
 }

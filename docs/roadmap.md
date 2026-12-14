@@ -5,9 +5,9 @@ La visión completa está en [ideas.md](ideas.md). Fases tentativas:
 | Fase | Contenido | Estado |
 |---|---|---|
 | 0 | Arquitectura de motores (Driver/Dialect, capacidades, `drivertest`), conexión a MySQL/MariaDB y SQLite, conexiones guardadas, instalador, CI | ✔ |
-| 1 (MVP) | TUI: árbol de tablas, grid navegable y virtualizado, edición directa + `Ctrl+S` transaccional, deshacer, editor SQL, export CSV/JSON | parcial: se exporta una tabla o un resultado a CSV/JSON; falta exportar la selección |
-| 2 | Multiselección y bulk update, filtros y orden, import CSV, historial, paleta de comandos | parcial: hay filtros y orden y se cargan guiones `.sql`; falta import CSV |
-| 3 | Estructura (índices, FKs, DDL, alter), navegación por FK, export SQL/XLSX | parcial: se ve y se edita la estructura (bases y tablas) y se navega por FK; hay respaldo SQL de bases y tablas; falta XLSX |
+| 1 (MVP) | TUI: árbol de tablas, grid navegable y virtualizado, edición directa + `Ctrl+S` transaccional, deshacer, editor SQL, export CSV/JSON | ✔ (se exporta la tabla, lo que se ve en la rejilla o un resultado) |
+| 2 | Multiselección y bulk update, filtros y orden, import CSV, historial, paleta de comandos | parcial: hay filtros y orden, se cargan guiones `.sql` y se importa CSV a una tabla |
+| 3 | Estructura (índices, FKs, DDL, alter), navegación por FK, export SQL/XLSX | ✔ (también XLSX de una tabla, una selección o un resultado) |
 | 4 | PostgreSQL y otros motores, temas | parcial: variante clara y oscura; faltan motores |
 
 ## Capacidades por fase
@@ -22,7 +22,7 @@ Cada fase agrega capacidades al contrato de motores (ver
 | `query` (lectura por partes, ejecución, transacciones) | 1 ✔ |
 | Edición transaccional, consola SQL y vista previa de escrituras (motor de datos común, sin SQL en los adaptadores) | 1 ✔ |
 | `ddl` y `database-ddl` (crear, editar y eliminar tablas y bases) | 3 ✔ |
-| `export`, `import` (respaldo SQL, CSV/JSON y carga de guiones `.sql` por sentencias en una sesión fija) | 2–3 ✔ |
+| `export`, `import` (respaldo SQL, CSV/JSON/XLSX, carga de guiones `.sql` por sentencias en una sesión fija e importación de CSV a una tabla) | 2–3 ✔ |
 
 Adelantado: **túnel SSH** (bases que solo se alcanzan desde un servidor,
 en modo producción por omisión) — ver [configuracion.md](configuracion.md#túnel-ssh).
@@ -33,9 +33,6 @@ Sin versión asignada todavía; el orden no implica prioridad.
 
 ### Funciones
 
-- Exportar la selección de la rejilla (la tabla y un resultado ya se
-  exportan).
-- Importar CSV a una tabla.
 - Explorador de archivos para elegir el guion o el destino, y subir un
   archivo desde la máquina del usuario cuando sqlark corre en otro
   servidor (hoy se escribe la ruta en la máquina donde corre sqlark).
@@ -53,8 +50,6 @@ Sin versión asignada todavía; el orden no implica prioridad.
   configurable (8 horas por omisión).
 - Configuración desde la paleta de comandos: todo lo que hoy está fijo
   en el código y se pueda configurar se ajusta desde esa misma pantalla.
-- Exportar a XLSX una tabla, una selección o el resultado de una
-  consulta, para sacar reportes a Excel (se planifica a fondo después).
 - Túnel SSH con saltos entre varios servidores.
 - Importar conexiones desde otros clientes.
 - Vista previa de escrituras en modo producción con opción de ver la
@@ -75,6 +70,9 @@ Sin versión asignada todavía; el orden no implica prioridad.
 
 ## Después de 1.0
 
+- Importar XLSX o JSON, e importar un CSV a una tabla nueva (hoy se
+  carga en una tabla que ya existe).
+- Exportar a TSV y a tablas de Markdown.
 - Motores PostgreSQL y SQL Server.
 - Comparar esquemas o datos entre dos bases, solo informativo (qué
   tablas, columnas, índices o filas difieren); no genera SQL para

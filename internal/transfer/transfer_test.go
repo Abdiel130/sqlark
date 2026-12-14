@@ -60,7 +60,7 @@ func load(t *testing.T, c driver.Conn, info driver.Info, src string) {
 func query(t *testing.T, c driver.Conn, info driver.Info, sql string) string {
 	t.Helper()
 	var b bytes.Buffer
-	if _, err := ExportQuery(context.Background(), c, info, "", sql, FormatCSV, &b); err != nil {
+	if _, err := ExportQuery(context.Background(), c, info, "", sql, nil, FormatCSV, &b); err != nil {
 		t.Fatalf("%s: %v", sql, err)
 	}
 	return b.String()
@@ -191,7 +191,7 @@ func TestExportarTablaACSVYJSON(t *testing.T) {
 	}
 
 	b.Reset()
-	if _, err := ExportQuery(context.Background(), c, info, "", "SELECT id, nombre, saldo, json_object('a', 1) AS j, 1 AS id FROM clientes", FormatJSON, &b); err != nil {
+	if _, err := ExportQuery(context.Background(), c, info, "", "SELECT id, nombre, saldo, json_object('a', 1) AS j, 1 AS id FROM clientes", nil, FormatJSON, &b); err != nil {
 		t.Fatal(err)
 	}
 	var got []map[string]any
@@ -203,7 +203,7 @@ func TestExportarTablaACSVYJSON(t *testing.T) {
 	}
 
 	b.Reset()
-	if _, err := ExportQuery(context.Background(), c, info, "", "SELECT * FROM clientes WHERE 0", FormatJSON, &b); err != nil || b.String() != "[]\n" {
+	if _, err := ExportQuery(context.Background(), c, info, "", "SELECT * FROM clientes WHERE 0", nil, FormatJSON, &b); err != nil || b.String() != "[]\n" {
 		t.Errorf("JSON vacío: %q %v", b.String(), err)
 	}
 }
@@ -227,7 +227,7 @@ func TestAutorizar(t *testing.T) {
 }
 
 func TestFormatos(t *testing.T) {
-	for path, want := range map[string]Format{"a.sql": FormatSQL, "a.SQL.gz": FormatSQL, "b.csv": FormatCSV, "c.json": FormatJSON, "d.txt": ""} {
+	for path, want := range map[string]Format{"a.sql": FormatSQL, "a.SQL.gz": FormatSQL, "b.csv": FormatCSV, "c.json": FormatJSON, "e.XLSX": FormatXLSX, "e.xlsx.gz": "", "d.txt": ""} {
 		if got := FormatOf(path); got != want {
 			t.Errorf("FormatOf(%q) = %q", path, got)
 		}

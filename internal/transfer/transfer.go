@@ -2,8 +2,9 @@
 // Copyright (C) 2026 Abdiel Chávez
 
 // Package transfer es el motor de importar y exportar: correr un guion .sql
-// en una base (o en la raíz del servidor), respaldar una base como guion .sql
-// y exportar una tabla o una consulta a CSV o JSON.
+// en una base (o en la raíz del servidor), respaldar una base como guion .sql,
+// exportar una tabla o una consulta a CSV, JSON o XLSX e importar un CSV a
+// una tabla (las filas las carga internal/data).
 //
 // Solo usa el contrato de internal/driver (CapImport y CapExport): el
 // adaptador da la sesión fija y describe los objetos de la base; aquí se lee
