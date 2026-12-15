@@ -111,6 +111,8 @@ var helpGroups = []struct {
 		{"f5  alt+r", "ejecutar todo (en una transacción)"}, {"ctrl+p", "vista previa de una escritura"},
 		{"esc", "cancelar lo que corre / ir a resultados"}, {"[ ]", "resultado anterior o siguiente"},
 		{"producción", "las escrituras siempre se previsualizan"},
+		{"v (ctrl+t)", "en la vista previa: filas o tabla completas"},
+		{"n", "en la tabla completa: siguiente fila que cambia"},
 		{"E en resultados", "exportar el resultado (o sus columnas elegidas)"},
 	}},
 	{"Autocompletado", [][2]string{

@@ -449,6 +449,8 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 		cmd = m.onDescribed(msg)
 	case sqlPreviewMsg:
 		cmd = m.onPreview(msg)
+	case wideMsg:
+		m.onWide(msg)
 	case sheetMsg:
 		msg.s.onMore(msg)
 	case ddlform.Msg:

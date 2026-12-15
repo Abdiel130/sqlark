@@ -248,8 +248,30 @@ func (m *Model) previewSheet(p *data.Preview, rows [][]Value, stop func()) *shee
 	s := newSheet(cols, rows, p.Cursor, empty, stop)
 	roles := p.Columns
 	t := m.th
-	s.v.paint = func(_, c int, val Value) (lipgloss.Style, bool) {
-		if c >= len(roles) || val.Null {
+	// En la tabla completa, la primera columna marca las filas afectadas:
+	// las demás se apagan y las que se borran van en rojo.
+	marked := len(roles) > 0 && roles[0].Role == data.RoleMark
+	hit := t.Warn.Bold(true)
+	if p.Action == data.ActionDelete {
+		hit = t.Danger.Bold(true)
+	}
+	s.v.paint = func(r, c int, val Value) (lipgloss.Style, bool) {
+		if c >= len(roles) {
+			return lipgloss.Style{}, false
+		}
+		if marked {
+			rows := s.v.res.Rows
+			switch {
+			case r >= len(rows) || len(rows[r]) == 0:
+			case rows[r][0].S == "":
+				return t.Faint, true
+			case c == 0:
+				return hit, true
+			case p.Action == data.ActionDelete:
+				return t.Danger, true
+			}
+		}
+		if val.Null {
 			return lipgloss.Style{}, false
 		}
 		switch roles[c].Role {

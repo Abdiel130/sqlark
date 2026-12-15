@@ -31,32 +31,30 @@ en modo producción por omisión) — ver [configuracion.md](configuracion.md#t�
 
 Sin versión asignada todavía; el orden no implica prioridad.
 
+### Hecho
+
+- ✔ Autocompletado de tablas, columnas y palabras clave según el contexto,
+  en la consola, la barra de filtros y el editor de tablas.
+- ✔ Bóveda de contraseñas local: las contraseñas de las bases se guardan
+  solas al conectar y no se vuelven a pedir salvo que falle la conexión.
+  Cifrada, solo en la máquina, y se abre únicamente con una contraseña
+  maestra que se pide una vez en el arranque y la deja abierta un tiempo
+  configurable (8 horas por omisión).
+- ✔ Vista previa de escrituras con vistas completas: además de lo que
+  cambia, las filas afectadas con todas sus columnas o la tabla entera con
+  las afectadas marcadas, con el antes y el después en su lugar.
+
 ### Funciones
 
-- Explorador de archivos para elegir el guion o el destino, y subir un
-  archivo desde la máquina del usuario cuando sqlark corre en otro
-  servidor (hoy se escribe la ruta en la máquina donde corre sqlark).
 - Historial de consultas de la consola, guardado y buscable.
-- Autocompletado de tablas, columnas y palabras clave en la consola.
 - Atajos configurables y paleta de comandos (o, al menos, atajos fijos y
   documentados). Por omisión, atajos normales (flechas, `Enter`,
   `Ctrl+F`), no estilo vim.
 - Quitar de la interfaz los motores planeados (PostgreSQL, SQL Server):
   la 1.0 sale solo con MySQL/MariaDB y SQLite.
-- Bóveda de contraseñas local: las contraseñas de las bases se guardan
-  solas al conectar y no se vuelven a pedir salvo que falle la conexión.
-  Cifrada, solo en la máquina, y se abre únicamente con una contraseña
-  maestra que se pide una vez en el arranque y la deja abierta un tiempo
-  configurable (8 horas por omisión).
 - Configuración desde la paleta de comandos: todo lo que hoy está fijo
   en el código y se pueda configurar se ajusta desde esa misma pantalla.
 - Túnel SSH con saltos entre varios servidores.
-- Importar conexiones desde otros clientes.
-- Vista previa de escrituras en modo producción con opción de ver la
-  tabla completa: además de las filas que cambian, una consulta aparte
-  trae la tabla con todas sus columnas y muestra el antes y el después,
-  para revisar con más contexto que el cambio es correcto antes de
-  confirmarlo.
 
 ### Estabilidad
 
@@ -70,6 +68,10 @@ Sin versión asignada todavía; el orden no implica prioridad.
 
 ## Después de 1.0
 
+- Explorador de archivos para elegir el guion o el destino, y subir un
+  archivo desde la máquina del usuario cuando sqlark corre en otro
+  servidor (hoy se escribe la ruta en la máquina donde corre sqlark).
+- Importar conexiones desde otros clientes.
 - Importar XLSX o JSON, e importar un CSV a una tabla nueva (hoy se
   carga en una tabla que ya existe).
 - Exportar a TSV y a tablas de Markdown.

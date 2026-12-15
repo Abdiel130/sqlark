@@ -1,4 +1,4 @@
-# version=0.9.0
+# version=0.10.0
 
 # Changelog
 
@@ -8,6 +8,27 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/)
 y el proyecto usa [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [Unreleased]
+
+## [0.10.0] - 2026-12-15
+
+Antes de ejecutar una escritura puedes revisarla con más contexto. La
+vista previa ya no se queda solo en las columnas que cambian: con una tecla
+ves las filas afectadas completas o la tabla entera con esas filas
+marcadas, cada una con su valor de antes y de después. La consulta extra
+solo corre cuando la pides. La tabla entera necesita una llave primaria
+para ubicar cada fila, y los INSERT, TRUNCATE y DROP siguen con la vista de
+siempre.
+
+### Added
+- **Filas completas en la vista previa**: en un UPDATE cambias a ver las
+  filas que se modificarían con todas las columnas de la tabla, y las que
+  cambian muestran su valor de antes y de después en su lugar
+  (data 1.4.0, tui 0.12.0).
+- **Tabla completa en la vista previa**: en un UPDATE o un DELETE ves la
+  tabla entera en el orden de su llave, con las filas que cambian o se
+  borran marcadas y las demás apagadas. Saltas de una fila marcada a la
+  siguiente sin buscarla a mano, y la tabla se lee por partes aunque sea
+  grande (data 1.4.0, tui 0.12.0).
 
 ## [0.9.0] - 2026-12-14
 
