@@ -120,6 +120,24 @@ func TestIntegrationMySQL(t *testing.T) {
 			if got == nil || got[2].S != "17.00" || !strings.HasSuffix(got[4].S, "-17.00") {
 				t.Fatalf("antes/después: %+v", rows)
 			}
+			// Vistas completas del mismo UPDATE con JOIN.
+			for _, sc := range []Scope{ScopeRows, ScopeTable} {
+				w, err := db.Widen(ctx, pv, sc)
+				if err != nil {
+					t.Fatalf("vista completa %d: %v", sc, err)
+				}
+				wr, err := w.Cursor.Fetch(10)
+				w.Close()
+				hits := 0
+				for _, r := range wr {
+					if sc == ScopeRows || r[0].S == "cambia" {
+						hits++
+					}
+				}
+				if err != nil || hits != 2 || sc == ScopeTable && len(wr) != 3 {
+					t.Fatalf("vista completa %d: filas=%v err=%v", sc, wr, err)
+				}
+			}
 			res, err := db.Run(ctx, pv.Stmt)
 			if err != nil || res.Affected != 2 {
 				t.Fatalf("ejecutar: %+v %v", res, err)
@@ -134,6 +152,15 @@ func TestIntegrationMySQL(t *testing.T) {
 			pv.Close()
 			if pv.Count != 1 || len(rows) != 1 || rows[0][0].S != "3" || pv.Table != "d" {
 				t.Fatalf("DELETE multitabla: count=%d filas=%v tabla=%s", pv.Count, rows, pv.Table)
+			}
+			w, err := db.Widen(ctx, pv, ScopeTable)
+			if err != nil {
+				t.Fatal(err)
+			}
+			rows, _ = w.Cursor.Fetch(10)
+			w.Close()
+			if len(rows) != 3 || rows[2][0].S != "se borra" || rows[0][0].S != "" {
+				t.Fatalf("DELETE multitabla, tabla completa: %v", rows)
 			}
 		})
 	}

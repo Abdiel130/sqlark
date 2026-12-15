@@ -38,6 +38,7 @@ type SQLRunner interface {
 	Run(ctx context.Context, st data.Statement) (*data.Result, error)
 	RunAll(ctx context.Context, stmts []data.Statement, maxRows int) ([]*data.Result, error)
 	Preview(ctx context.Context, st data.Statement) *data.Preview
+	Widen(ctx context.Context, p *data.Preview, scope data.Scope) (*data.Preview, error)
 }
 
 var _ SQLRunner = (*data.DB)(nil)

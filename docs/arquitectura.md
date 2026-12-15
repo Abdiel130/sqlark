@@ -141,7 +141,10 @@ qué motor hay detrás:
   filas que se irían; un `INSERT`, sus valores o su `SELECT`; `TRUNCATE` y
   `DROP`, el conteo de cada tabla. Lo que toca una tabla entera, la vacía o la
   elimina se marca como peligroso. En modo producción la interfaz la muestra
-  siempre antes de ejecutar.
+  siempre antes de ejecutar. Aparte, y solo al pedirlas, hay dos vistas
+  completas: las filas afectadas con todas las columnas de la tabla (las que
+  cambian, antes y después en su lugar), y la tabla entera en el orden de su
+  llave primaria, unida por esa llave a las filas afectadas para marcarlas.
 
 El motor declara sus capacidades en `Info.Capabilities`. La UI consulta
 `Info.Has(cap)` para mostrar u ocultar acciones, y llama a helpers como

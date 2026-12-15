@@ -49,6 +49,7 @@ const (
 	RoleKey                // la llave que identifica la fila
 	RoleBefore             // el valor actual de una columna que cambia
 	RoleAfter              // el valor que tendría después
+	RoleMark               // si la fila cambia (vista de la tabla completa)
 )
 
 // PreviewColumn es una columna de la vista previa.
@@ -89,6 +90,8 @@ type Preview struct {
 	Tables []TableCount
 	// Err: no se pudo previsualizar. La sentencia igual se puede ejecutar.
 	Err error
+	// wide guarda lo necesario para las vistas completas (nil: no hay).
+	wide *widePlan
 }
 
 // Close libera las filas de la vista previa.
@@ -254,6 +257,7 @@ func (pl *planner) open(ctx context.Context, sel string) error {
 // tableRef es una tabla tal como se nombra en la sentencia.
 type tableRef struct {
 	name  string // nombre sin comillas (la última parte)
+	qual  string // el nombre tal como se escribió, sin alias
 	ref   string // cómo nombrarla en la consulta: el alias o el nombre escrito
 	multi bool   // hay más de una tabla (JOIN o comas)
 }
@@ -280,6 +284,7 @@ func (pl *planner) ref(from, to int) tableRef {
 		break
 	}
 	r.ref = ts.Span(start, i)
+	r.qual = r.ref
 	if ts.Is(i, "AS") {
 		i++
 	}
@@ -390,6 +395,7 @@ func (pl *planner) update(ctx context.Context) error {
 	s := pl.schema(ctx, r.name)
 
 	var cols []string
+	exprs := make([]string, len(sets))
 	if rowValue {
 		cols = []string{r.ref + ".*"}
 		p.Notes = append(p.Notes, "Asigna varias columnas a la vez: se muestran las filas que cambian, sin el después.")
@@ -401,7 +407,6 @@ func (pl *planner) update(ctx context.Context) error {
 				p.Columns = append(p.Columns, PreviewColumn{Name: kc.Name, Role: RoleKey, Family: kc.Family})
 			}
 		}
-		exprs := make([]string, len(sets))
 		for j, a := range sets {
 			lhs := a.lhs
 			if multi && !strings.Contains(lhs, ".") {
@@ -435,6 +440,16 @@ func (pl *planner) update(ctx context.Context) error {
 	if rowValue {
 		pl.valueColumns()
 	}
+	w := &widePlan{
+		prefix: pl.prefix, from: from, tail: tail(where, order, limit, true),
+		ref: r.ref, qual: r.qual, schema: s, rowValue: rowValue,
+	}
+	if !rowValue {
+		for j, a := range sets {
+			w.sets = append(w.sets, assign{lhs: a.lhs, col: a.col, expr: exprs[j]})
+		}
+	}
+	p.wide = w
 	return nil
 }
 
@@ -567,6 +582,14 @@ func (pl *planner) delete(ctx context.Context) error {
 		return err
 	}
 	pl.valueColumns()
+	// La tabla completa necesita saber cómo se llama de verdad la tabla de
+	// la que se borra: con un alias como destino, solo si es la primera.
+	w := &widePlan{prefix: pl.prefix, from: source, tail: tail(where, order, limit, true), ref: r.ref, del: true}
+	if len(targets) == 0 || strings.TrimSuffix(strings.TrimSpace(targets[0]), ".*") == r.ref {
+		w.qual = r.qual
+		w.schema = pl.schema(ctx, r.name)
+	}
+	p.wide = w
 	return nil
 }
 

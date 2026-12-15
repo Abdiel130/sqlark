@@ -255,3 +255,68 @@ func TestVistaPreviaDeVariasSentencias(t *testing.T) {
 		t.Errorf("ctrl+p en un SELECT: %T %q", m.modal, m.toast.text)
 	}
 }
+
+func TestVistaPreviaCambiaAFilasYTablaCompletas(t *testing.T) {
+	m, db := openLive(t, Options{Production: true})
+	press(m, "ctrl+e")
+	typeSQL(m, "UPDATE clientes SET saldo = saldo + 1000 WHERE ciudad = 'León' AND id <= 9")
+	press(m, "ctrl+r")
+	pv, ok := m.modal.(*sqlPreview)
+	if !ok {
+		t.Fatalf("modal=%T", m.modal)
+	}
+	if s := screen(m); !strings.Contains(s, "Vista: ") || !strings.Contains(s, "tabla completa") {
+		t.Fatalf("falta la línea de vistas:\n%s", s)
+	}
+	it := pv.items[0]
+	press(m, "v")
+	if it.scopes[it.scope] != data.ScopeRows || it.current() == nil {
+		t.Fatalf("v pasa a filas completas: %+v", it.wide)
+	}
+	if s := screen(m); !strings.Contains(s, "nombre") || !strings.Contains(s, "cliente 3") || !strings.Contains(s, "1003") {
+		t.Errorf("filas completas:\n%s", s)
+	}
+	press(m, "v")
+	s := it.current()
+	if it.scopes[it.scope] != data.ScopeTable || s == nil || s.v.res.Rows[0][0].S != "" {
+		t.Fatalf("v pasa a la tabla completa")
+	}
+	press(m, "n")
+	if r := s.v.res.Rows[s.v.row]; r[0].S != "cambia" || r[1].S != "3" {
+		t.Fatalf("n lleva a la primera fila que cambia: %+v", r)
+	}
+	if !strings.Contains(screen(m), "siguiente que cambia") {
+		t.Errorf("faltan las pistas:\n%s", screen(m))
+	}
+	press(m, "v")
+	if it.scope != 0 || it.current() != it.sheet {
+		t.Fatal("v regresa a lo que cambia")
+	}
+	press(m, "enter")
+	if got := scalar(t, m, db, "SELECT saldo FROM clientes WHERE id = 3"); got != "1003" {
+		t.Fatalf("saldo = %s", got)
+	}
+}
+
+func TestVistaPreviaPeligrosaCambiaDeVistaConCtrlT(t *testing.T) {
+	m, db := openLive(t, Options{Production: true})
+	press(m, "ctrl+e")
+	typeSQL(m, "DELETE FROM clientes")
+	press(m, "ctrl+r")
+	pv := m.modal.(*sqlPreview)
+	press(m, "v")
+	if pv.items[0].scope != 0 || pv.confirm.value() != "v" {
+		t.Fatal("con un nombre por escribir, v va al campo")
+	}
+	press(m, "ctrl+t")
+	if it := pv.items[0]; it.scopes[it.scope] != data.ScopeTable || it.current() == nil {
+		t.Fatal("ctrl+t cambia de vista")
+	}
+	if !strings.Contains(screen(m), "se borra") {
+		t.Errorf("la tabla completa marca lo que se borra:\n%s", screen(m))
+	}
+	press(m, "esc")
+	if m.modal != nil || scalar(t, m, db, "SELECT COUNT(*) FROM clientes") != "1200" {
+		t.Fatal("esc cancela sin tocar nada")
+	}
+}
