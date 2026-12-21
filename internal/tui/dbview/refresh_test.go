@@ -77,12 +77,12 @@ func TestLecturaAutomaticaRespetaAlUsuario(t *testing.T) {
 	v.fetchedAt = m.now.Add(-time.Hour)
 
 	q := src.queries
-	run(m, m.autoRefresh(refreshEvery/2))
+	run(m, m.autoRefresh(m.refreshEvery()/2))
 	if src.queries != q+1 {
 		t.Fatal("la tabla al frente se vuelve a leer sola")
 	}
 	q = src.queries
-	run(m, m.autoRefresh(refreshEvery/2))
+	run(m, m.autoRefresh(m.refreshEvery()/2))
 	if src.queries != q {
 		t.Fatal("lo recién leído no se vuelve a pedir")
 	}

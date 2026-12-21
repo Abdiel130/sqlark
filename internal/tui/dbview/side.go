@@ -386,12 +386,6 @@ func (m *Model) sideKey(k tea.KeyPressMsg) tea.Cmd {
 			cmd := m.show(cur, false)
 			return tea.Batch(cmd, m.setFocus(focusMain))
 		}
-	case "ctrl+enter", "alt+enter":
-		if cur := m.side.current(); cur != "" {
-			return m.openTab(cur, "", false, false)
-		}
-	case "/":
-		m.side.searching = true
 	case "esc":
 		if m.side.query != "" {
 			m.side.query = ""
@@ -399,30 +393,48 @@ func (m *Model) sideKey(k tea.KeyPressMsg) tea.Cmd {
 			return nil
 		}
 		m.leave()
-	case "o":
+	}
+	if cur := m.side.current(); cur != prev && cur != "" {
+		return m.show(cur, true)
+	}
+	return nil
+}
+
+// tablesAction es una acción del panel de tablas (tecla o paleta).
+func (m *Model) tablesAction(id string) tea.Cmd {
+	prev := m.side.current()
+	switch id {
+	case "open_tab":
+		if cur := m.side.current(); cur != "" {
+			return m.openTab(cur, "", false, false)
+		}
+	case "search":
+		m.focus = focusTables
+		m.side.searching = true
+	case "sort_next":
 		m.cycleSort(1)
-	case "O":
+	case "sort_prev":
 		m.cycleSort(-1)
-	case "p", "*":
+	case "pin":
 		m.togglePin()
-	case "K":
+	case "move_up":
 		m.moveTable(-1)
-	case "J":
+	case "move_down":
 		m.moveTable(1)
-	case "r":
+	case "reload":
 		m.notify("Recargando tablas", toastInfo)
 		return m.loadTables()
-	case "space", " ":
+	case "record":
 		m.record = !m.record
-	case "n":
+	case "create":
 		return m.startDDL(schema.Create, "")
-	case "e":
+	case "edit":
 		return m.startDDL(schema.Edit, m.side.current())
-	case "d", "delete":
+	case "drop":
 		return m.startDDL(schema.Drop, m.side.current())
-	case "E":
+	case "export":
 		return m.startExport(m.side.current(), "")
-	case "i":
+	case "import":
 		return m.startImport(m.side.current())
 	}
 	if cur := m.side.current(); cur != prev && cur != "" {
@@ -550,8 +562,8 @@ func (m *Model) sideRow(i, w int) string {
 	}
 	// Cascada: cada fila aparece un poco después que la anterior.
 	k := 1.0
-	if age := m.now.Sub(m.side.cascadeAt) - time.Duration(i-m.side.off)*cascadeStep; age < fadeDur {
-		k = fx.OutCubic(fx.Progress(age, 0, fadeDur))
+	if age := m.now.Sub(m.side.cascadeAt) - time.Duration(i-m.side.off)*fx.Dur(cascadeStep); age < fx.Dur(fadeDur) {
+		k = fx.OutCubic(fx.Progress(age, 0, fx.Dur(fadeDur)))
 	}
 	fade := func(c theme.RGB) theme.RGB { return p.Ink.Mix(c, k) }
 
@@ -581,7 +593,7 @@ func (m *Model) sideRow(i, w int) string {
 		name = p.Bright
 	}
 	if row.table == m.side.glow {
-		if g := 1 - fx.OutCubic(fx.Progress(m.now.Sub(m.side.glowAt), 0, glowDur)); g > 0 {
+		if g := 1 - fx.OutCubic(fx.Progress(m.now.Sub(m.side.glowAt), 0, fx.Dur(glowDur))); g > 0 {
 			name = name.Mix(p.Amber, g)
 		}
 	}

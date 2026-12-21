@@ -1,4 +1,4 @@
-# version=0.10.0
+# version=1.0.0
 
 # Changelog
 
@@ -8,6 +8,84 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/)
 y el proyecto usa [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [Unreleased]
+
+## [1.0.0] - 2026-12-21
+
+Primera versión estable. Además de la paleta de comandos, el historial de
+consultas y los atajos a tu gusto, sqlark promete no romper lo que ya
+tienes: tus conexiones, ajustes, atajos, espacio de trabajo, historial y
+bóveda, y los comandos que usas en tus guiones, siguen funcionando en
+cualquier 1.x. Se instala con una línea o con un paquete para Debian y
+Ubuntu, y trae una guía con todos los atajos. En Windows se publica pero
+es experimental: aún no se ha probado. PostgreSQL, SQL Server y el túnel
+SSH con saltos quedan para después.
+
+### Added
+- **Historial de consultas**: cada sentencia que ejecutas en la consola se
+  guarda con su base, fecha, duración, filas y si falló. Lo abres con una
+  tecla ya filtrado a la base en la que estás, cambias a todas tus bases,
+  buscas y llevas la consulta al editor. Las repetidas se juntan, un guion
+  es una sola entrada y nunca se guarda una sentencia con una contraseña
+  (config 1.6.0, tui 0.13.0).
+- **Recorrer el historial en el editor**: con Alt y las flechas traes tus
+  consultas anteriores de esa base sin abrir ninguna ventana, y al pasar la
+  más reciente vuelve lo que estabas escribiendo (tui 0.13.0).
+- **Paleta de comandos**: con F1, en cualquier pantalla, ves todo lo que
+  puedes hacer ahí con su tecla, lo buscas escribiendo y lo haces con
+  Enter (tui 0.13.0).
+- **Atajos a tu gusto**: desde la paleta cambias la tecla de cualquier
+  acción, le agregas otra o la quitas. Si la tecla ya la usa otra acción se
+  te dice cuál y no se cambia, y la ayuda y el pie de cada pantalla
+  siempre muestran las teclas que estás usando
+  (config 1.6.0, theme 0.6.0, tui 0.13.0).
+- **Ajustes desde la paleta**: filas por página, esperas, lectura
+  automática, verificación del túnel SSH, tiempo de la bóveda, tema,
+  animaciones, arranque, ancho del panel e historial se ajustan en la misma
+  paleta y se aplican al momento. Los valores se validan con su rango y
+  también puedes editarlos a mano (config 1.6.0, session 1.3.0, tui 0.13.0).
+- **Salir sin preguntar**: Ctrl+Q cierra la vista de base y vuelve a tus
+  conexiones sin preguntar por el espacio de trabajo; tú eliges si lo
+  descarta o lo guarda. Solo pregunta si tienes cambios sin guardar en la
+  rejilla, y en la pantalla de conexiones cierra sqlark (tui 0.13.0).
+- **Compatibilidad dentro de la 1.x**: los archivos donde sqlark guarda
+  tus conexiones, ajustes, atajos, espacio de trabajo, historial y bóveda, y
+  los comandos, opciones y variables de entorno, ya no cambian de forma que
+  rompa lo que tienes. Solo se agregan cosas nuevas, y las pruebas fallan
+  si algo existente cambia.
+- **Guía de uso**: explica cómo trabajar en cada pantalla y trae la lista de
+  todos los atajos, que se mantiene al día sola con los que trae sqlark.
+- **Paquete para Debian y Ubuntu**: cada versión publica un paquete que se
+  instala con el gestor del sistema y deja sqlark disponible para todos los
+  usuarios.
+- **Notas en cada versión publicada**: la página de cada versión lleva lo
+  mismo que este registro de cambios.
+- **Medir el rendimiento**: una medición repetible del arranque y de una
+  tabla de un millón de filas, sobre bases de prueba desechables. Hoy abre
+  en unos 3 ms y esa tabla en menos de 5 ms.
+
+### Changed
+- **Solo MySQL, MariaDB y SQLite**: PostgreSQL y SQL Server ya no aparecen
+  en sqlark ni se detectan en tus proyectos; llegarán después de la 1.0
+  (cli 1.8.0, config 1.6.0).
+- **Tiempo de la bóveda en los ajustes**: el tiempo que la bóveda queda
+  abierta y el ancho del panel de tablas pasan solos a los ajustes la
+  primera vez que abres esta versión (config 1.6.0, cli 1.8.0).
+- **El túnel SSH con saltos sale del plan de la 1.0**: queda para después,
+  junto con los demás motores.
+- **Presentación del proyecto**: la página principal dice qué hace sqlark,
+  cómo instalarlo de tres formas (con una línea, con el paquete o a mano),
+  en qué sistemas funciona y lo que viene después de la 1.0.
+- **Windows experimental**: se publica junto con Linux y macOS, pero todavía
+  no se ha probado; Linux es el sistema principal.
+- **La versión de la página principal sigue a la del registro**: al subir de
+  versión también se actualiza la que muestra la página del proyecto, y
+  las pruebas avisan si no coinciden.
+
+### Fixed
+- **Ajustes, atajos y preferencias dañados ya no se pierden**: si uno de
+  esos archivos tiene un error, sqlark avisa, usa los valores por omisión y
+  guarda una copia del original antes de reescribirlo. Antes se reemplazaba
+  y las preferencias se vaciaban sin avisar (config 1.6.0).
 
 ## [0.10.0] - 2026-12-15
 

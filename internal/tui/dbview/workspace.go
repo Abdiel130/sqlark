@@ -61,25 +61,16 @@ func (m *Model) tabIndex(id int) int {
 
 func (m *Model) tabsGlowing() bool {
 	for _, t := range m.tabs {
-		if !t.born.IsZero() && m.now.Sub(t.born) < newTabGlow {
+		if !t.born.IsZero() && m.now.Sub(t.born) < fx.Dur(newTabGlow) {
 			return true
 		}
 	}
 	return false
 }
 
-// tabKey son las teclas de las pestañas de trabajo; sirven en cualquier panel.
+// tabKey es alt+1…9: ir a la pestaña de trabajo (fijo; las demás teclas
+// de pestañas son atajos de la vista de base).
 func (m *Model) tabKey(s string) (tea.Cmd, bool) {
-	switch s {
-	case "ctrl+t":
-		return m.newEmptyTab(), true
-	case "ctrl+w":
-		return m.closeTab(m.tabIndex(m.id)), true
-	case "alt+right", "ctrl+pgdown":
-		return m.cycleTab(1), true
-	case "alt+left", "ctrl+pgup":
-		return m.cycleTab(-1), true
-	}
 	if len(s) == 5 && strings.HasPrefix(s, "alt+") && s[4] >= '1' && s[4] <= '9' {
 		i := int(s[4] - '1')
 		if i >= len(m.tabs) {
@@ -250,7 +241,7 @@ func (m *Model) tabCell(i, level int) (text string, w, closeAt int) {
 		nameCol = p.Bright
 	}
 	if !t.born.IsZero() {
-		if g := 1 - fx.OutCubic(fx.Progress(m.now.Sub(t.born), 0, newTabGlow)); g > 0 {
+		if g := 1 - fx.OutCubic(fx.Progress(m.now.Sub(t.born), 0, fx.Dur(newTabGlow))); g > 0 {
 			nameCol = nameCol.Mix(p.Amber, g)
 		}
 	}
@@ -443,7 +434,7 @@ func (m *Model) snapshot() *config.Space {
 
 func (m *Model) snapView(v *tableView, st *config.SpaceTab) {
 	st.Where, st.Order = v.where, v.order
-	if v.limit != defaultLimit {
+	if v.limit != m.pageRows() {
 		st.Limit = v.limit
 	}
 	// Las filas nuevas sin guardar no se guardan: la posición se cuenta sin ellas.

@@ -149,6 +149,17 @@ func (s *FileStore) Touch(name string, at time.Time) error {
 	return WriteFileAtomic(s.historyPath, b.Bytes(), 0o600)
 }
 
+// keepDamaged guarda una copia de un archivo que no se pudo leer en
+// «archivo.bak», antes de que sqlark lo reescriba con lo que sí entiende.
+// Devuelve el texto que se agrega al error para avisar dónde quedó.
+func keepDamaged(path string, data []byte) string {
+	bak := path + ".bak"
+	if err := WriteFileAtomic(bak, data, 0o600); err != nil {
+		return ""
+	}
+	return " (se guardó una copia en " + AbbrevHome(bak) + ")"
+}
+
 // WriteFileAtomic escribe en un archivo temporal de la misma carpeta y lo
 // renombra: si algo falla a medias, el archivo anterior queda intacto.
 func WriteFileAtomic(path string, data []byte, perm os.FileMode) error {

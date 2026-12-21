@@ -26,6 +26,8 @@ import (
 	"github.com/Abdiel130/sqlark/internal/tui/dbview"
 	"github.com/Abdiel130/sqlark/internal/tui/fx"
 	"github.com/Abdiel130/sqlark/internal/tui/home"
+	"github.com/Abdiel130/sqlark/internal/tui/keys"
+	"github.com/Abdiel130/sqlark/internal/tui/palette"
 	"github.com/Abdiel130/sqlark/internal/tui/splash"
 	"github.com/Abdiel130/sqlark/internal/tui/transferform"
 	"github.com/Abdiel130/sqlark/internal/tui/vaultgate"
@@ -48,8 +50,15 @@ type Options struct {
 	Prefs config.PrefsStore
 	// Vault es la bóveda local cifrada (nil: se abre por defecto, salvo en Demo).
 	Vault *vault.Vault
-	// Timeout para conectar y listar (cero: el de la pantalla principal).
+	// Timeout para conectar y listar (cero: el de los ajustes).
 	Timeout time.Duration
+	// Settings guarda los ajustes (nil: config.toml; en Demo, en memoria).
+	Settings config.SettingsStore
+	// Keymap guarda los atajos (nil: keymap.toml; en Demo, en memoria).
+	Keymap config.KeymapStore
+	// Queries es el historial de la consola (nil: queries.jsonl; en Demo,
+	// en memoria).
+	Queries config.QueryLog
 
 	In  io.Reader
 	Out io.Writer
@@ -80,6 +89,9 @@ func Run(ctx context.Context, o Options) error {
 		}
 		o.Store = store
 		o.Prefs = config.NewMemoryPrefs()
+		o.Settings = config.NewMemorySettings()
+		o.Keymap = config.NewMemoryKeymap()
+		o.Queries = config.NewMemoryQueryLog()
 	}
 	if o.Prefs == nil {
 		if p, err := config.OpenPrefs(); err == nil {
@@ -95,16 +107,13 @@ func Run(ctx context.Context, o Options) error {
 		}
 		o.Store = s
 	}
+	env := loadEnv(&o)
 	if !o.Demo && o.Vault == nil {
-		var prefs *config.Prefs
-		if p, err := o.Prefs.LoadPrefs(); err == nil {
-			prefs = p
-		}
-		if v, err := vault.OpenDefault(config.ResolveVaultTTL(prefs)); err == nil {
+		if v, err := vault.OpenDefault(config.ResolveVaultTTL(env.settings)); err == nil {
 			o.Vault = v
 		}
 	}
-	m := newModel(o)
+	m := newModelEnv(o, env)
 	defer m.home.Close()
 	_, err := tea.NewProgram(m, tea.WithContext(ctx), tea.WithInput(o.In), tea.WithOutput(o.Out)).Run()
 	if errors.Is(err, tea.ErrProgramKilled) && ctx.Err() != nil {
@@ -114,6 +123,63 @@ func Run(ctx context.Context, o Options) error {
 		return err
 	}
 	return m.exitErr
+}
+
+// env es lo que la interfaz lee al abrir: ajustes, atajos e historial, y
+// los avisos de lo que no se pudo leer.
+type env struct {
+	settings *config.Settings
+	keys     *keys.Map
+	warnings []string
+}
+
+// loadEnv abre los ajustes, los atajos y el historial (en disco o, si no
+// se puede, en memoria) y deja en o los almacenes que se usan.
+func loadEnv(o *Options) env {
+	var e env
+	if o.Settings == nil {
+		if st, err := config.OpenSettings(); err == nil {
+			o.Settings = st
+		} else {
+			o.Settings = config.NewMemorySettings()
+			e.warnings = append(e.warnings, "Los ajustes no se guardarán: "+err.Error())
+		}
+	}
+	st, err := config.LoadSettingsMigrating(o.Settings, o.Prefs)
+	if err != nil {
+		e.warnings = append(e.warnings, "Ajustes: "+err.Error())
+	}
+	if st == nil {
+		st = config.DefaultSettings()
+	}
+	e.settings = st
+	if o.Keymap == nil {
+		if km, err := config.OpenKeymap(); err == nil {
+			o.Keymap = km
+		} else {
+			o.Keymap = config.NewMemoryKeymap()
+			e.warnings = append(e.warnings, "Los atajos no se guardarán: "+err.Error())
+		}
+	}
+	user, err := o.Keymap.LoadKeymap()
+	if err != nil {
+		e.warnings = append(e.warnings, "Atajos: "+err.Error())
+	}
+	km, errs := keys.New(user)
+	for _, err := range errs {
+		e.warnings = append(e.warnings, "Atajos: "+err.Error())
+	}
+	e.keys = km
+	if o.Queries == nil {
+		if q, err := config.OpenQueryLog(st.History.Limit); err == nil {
+			o.Queries = q
+		} else {
+			o.Queries = config.NewMemoryQueryLog()
+			e.warnings = append(e.warnings, "El historial no se guardará: "+err.Error())
+		}
+	}
+	o.Queries.SetLimit(st.History.Limit)
+	return e
 }
 
 type frameMsg time.Time
@@ -154,6 +220,13 @@ type model struct {
 	dbConn         string        // conexión de la vista de base abierta
 	curtain        *curtain
 	prefs          config.PrefsStore
+	settingsStore  config.SettingsStore
+	keymapStore    config.KeymapStore
+	queries        config.QueryLog
+	settings       *config.Settings
+	keys           *keys.Map
+	palette        *palette.Palette // nil cuando está cerrada
+	darkBg         bool             // la terminal tiene fondo oscuro
 	noSplash       bool
 	lockedFromHome bool
 	exitErr        error
@@ -164,18 +237,48 @@ type model struct {
 }
 
 func newModel(o Options) *model {
-	th := theme.Default()
 	if o.Prefs == nil {
 		o.Prefs = config.NewMemoryPrefs()
 	}
+	if o.Settings == nil {
+		o.Settings = config.NewMemorySettings()
+	}
+	if o.Keymap == nil {
+		o.Keymap = config.NewMemoryKeymap()
+	}
+	if o.Queries == nil {
+		o.Queries = config.NewMemoryQueryLog()
+	}
+	return newModelEnv(o, loadEnv(&o))
+}
+
+func newModelEnv(o Options, e env) *model {
+	if o.Prefs == nil {
+		o.Prefs = config.NewMemoryPrefs()
+	}
+	st := e.settings
+	fx.SetMotion(st.Appearance.Animations)
+	// Sin animaciones tampoco hay arranque animado.
+	o.NoSplash = o.NoSplash || !st.Appearance.Splash || !st.Appearance.Animations
 	m := &model{
-		th:       th,
-		version:  o.Version,
-		prefs:    o.Prefs,
-		vault:    o.Vault,
-		noSplash: o.NoSplash,
-		poll:     true,
-		home:     home.New(th, o.Version, home.Options{Store: o.Store, Vault: o.Vault, Timeout: o.Timeout}),
+		version:       o.Version,
+		prefs:         o.Prefs,
+		settingsStore: o.Settings,
+		keymapStore:   o.Keymap,
+		queries:       o.Queries,
+		settings:      st,
+		keys:          e.keys,
+		darkBg:        true,
+		vault:         o.Vault,
+		noSplash:      o.NoSplash,
+		poll:          true,
+	}
+	m.th = m.themeFor()
+	th := m.th
+	m.home = home.New(th, o.Version, home.Options{Store: o.Store, Vault: o.Vault, Timeout: o.Timeout,
+		Settings: st, Keys: e.keys})
+	for _, w := range e.warnings {
+		m.home.Warn(w)
 	}
 	if o.Vault != nil && !o.Vault.UnlockFromCache() {
 		m.gate = vaultgate.New(th, o.Version, vaultgate.Options{
@@ -212,18 +315,12 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.splash != nil {
 			m.splash.Resize(m.w, m.h)
 		}
+		if m.palette != nil {
+			m.palette.Resize(m.w, m.h)
+		}
 	case tea.BackgroundColorMsg:
-		m.th = theme.ForBackground(msg.IsDark())
-		m.home.SetTheme(m.th)
-		if m.db != nil {
-			m.db.SetTheme(m.th)
-		}
-		if m.gate != nil {
-			m.gate.SetTheme(m.th)
-		}
-		if m.splash != nil {
-			m.splash.SetTheme(m.th)
-		}
+		m.darkBg = msg.IsDark()
+		m.applyTheme()
 	case frameMsg:
 		m.ticking = false
 		now := time.Time(msg)
@@ -251,8 +348,15 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 		}
 	case tea.KeyPressMsg:
-		if msg.String() == "ctrl+c" {
+		if msg.String() == "ctrl+c" && (m.palette == nil || !m.palette.Capturing()) {
 			return m, tea.Quit
+		}
+		if m.palette != nil {
+			return m, tea.Batch(m.updatePalette(msg), m.keepTicking())
+		}
+		if m.gate == nil && m.splash == nil && m.curtain == nil && m.keys.Is(keys.Global, keys.Palette, msg.String()) {
+			m.openPalette()
+			return m, nil
 		}
 		if m.gate != nil {
 			cmd := m.gate.Update(msg)
@@ -277,7 +381,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.checkHomeLock()
 		return m, tea.Batch(cmd, m.openDB(), m.keepTicking())
 	case tea.MouseMsg:
-		if m.gate != nil || m.splash != nil {
+		if m.gate != nil || m.splash != nil || m.palette != nil {
 			break
 		}
 		if m.db != nil {
@@ -357,9 +461,97 @@ func (m *model) checkHomeLock() {
 
 func (m *model) curtainDur() time.Duration {
 	if m.curtain != nil && m.curtain.opening {
-		return openDur
+		return fx.Dur(openDur)
 	}
-	return closeDur
+	return fx.Dur(closeDur)
+}
+
+// themeFor es el tema según el ajuste: el del fondo de la terminal o el
+// que se fijó.
+func (m *model) themeFor() theme.Theme {
+	switch m.settings.Appearance.Theme {
+	case config.ThemeDark:
+		return theme.ForBackground(true)
+	case config.ThemeLight:
+		return theme.ForBackground(false)
+	}
+	return theme.ForBackground(m.darkBg)
+}
+
+// applyTheme pinta todas las pantallas con el tema que toca.
+func (m *model) applyTheme() {
+	m.th = m.themeFor()
+	m.home.SetTheme(m.th)
+	if m.db != nil {
+		m.db.SetTheme(m.th)
+	}
+	if m.gate != nil {
+		m.gate.SetTheme(m.th)
+	}
+	if m.splash != nil {
+		m.splash.SetTheme(m.th)
+	}
+	if m.palette != nil {
+		m.palette.SetTheme(m.th)
+	}
+}
+
+// openPalette abre la paleta con los comandos de la pantalla actual.
+func (m *model) openPalette() {
+	scope := m.home.Commands()
+	if m.db != nil {
+		scope = m.db.Commands()
+	}
+	m.palette = palette.New(m.th, m.keys, m.settings, scope)
+	m.palette.Resize(m.w, m.h)
+}
+
+// updatePalette pasa la tecla a la paleta y hace lo que pidió: guardar y
+// aplicar ajustes o atajos, o correr una acción al cerrarse.
+func (m *model) updatePalette(k tea.KeyPressMsg) tea.Cmd {
+	p := m.palette
+	p.Update(k)
+	var cmds []tea.Cmd
+	if p.TakeSettings() {
+		if err := m.settingsStore.SaveSettings(m.settings); err != nil {
+			p.Report("No se pudo guardar config.toml: "+err.Error(), true)
+		}
+		cmds = append(cmds, m.applySettings())
+	}
+	if p.TakeKeys() {
+		if err := m.keymapStore.SaveKeymap(m.keys.User()); err != nil {
+			p.Report("No se pudo guardar keymap.toml: "+err.Error(), true)
+		}
+	}
+	if !p.Done() {
+		return tea.Batch(cmds...)
+	}
+	m.palette = nil
+	if a, ok := p.TakeRun(); ok {
+		if m.db != nil {
+			cmds = append(cmds, m.db.Run(a), m.afterDB())
+		} else {
+			cmds = append(cmds, m.home.Run(a))
+			if m.home.Quit() {
+				return tea.Quit
+			}
+			m.checkHomeLock()
+			cmds = append(cmds, m.openDB())
+		}
+	}
+	return tea.Batch(cmds...)
+}
+
+// applySettings aplica en vivo los ajustes que cambiaron.
+func (m *model) applySettings() tea.Cmd {
+	fx.SetMotion(m.settings.Appearance.Animations)
+	m.applyTheme()
+	m.queries.SetLimit(m.settings.History.Limit)
+	m.home.ApplySettings()
+	if m.db != nil {
+		return m.db.ApplySettings()
+	}
+	return nil
 }
 
 // openDB abre la vista de base si la pantalla principal lo pidió.
@@ -383,6 +575,12 @@ func (m *model) openDB() tea.Cmd {
 		Table:      req.Table,
 		Schema:     structure(req, demo),
 		Transfer:   exporter(req, demo),
+		Settings:   m.settings,
+		SaveSettings: func(*config.Settings) error {
+			return m.settingsStore.SaveSettings(m.settings)
+		},
+		Keys:    m.keys,
+		Queries: m.queries,
 	})
 	m.db.Resize(m.w, m.h)
 	m.curtain = &curtain{start: time.Now(), opening: true, pivot: req.Y, anchor: req.Anchor}
@@ -467,6 +665,8 @@ func (m *model) View() tea.View {
 			content = m.gate.Render(homeLines)
 		case m.splash != nil:
 			content = m.splash.Render(m.screen())
+		case m.palette != nil:
+			content = join(m.palette.Render(m.screen()))
 		default:
 			content = join(m.screen())
 		}

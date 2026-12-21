@@ -95,9 +95,9 @@ type tableView struct {
 	empty   string
 }
 
-func newTableView(name string) *tableView {
+func newTableView(name string, limit int) *tableView {
 	return &tableView{
-		name: name, limit: defaultLimit, limitIn: newInput(strconv.Itoa(defaultLimit)),
+		name: name, limit: limit, limitIn: newInput(strconv.Itoa(limit)),
 		wantRow: -1, adjust: map[int]int{}, pend: newPending(), sel: map[int]bool{}, selAnchor: -1,
 	}
 }

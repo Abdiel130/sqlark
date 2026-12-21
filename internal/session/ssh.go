@@ -88,6 +88,9 @@ func openTunnel(ctx context.Context, t *Target, o Options) (*tunnel.Tunnel, erro
 	if o.Timeout > 0 {
 		cfg.Timeout = o.Timeout
 	}
+	if o.Keepalive != 0 {
+		cfg.Keepalive = o.Keepalive
+	}
 	switch {
 	case t.hasSSHPassword:
 		cfg.Secret, cfg.HasSecret = t.sshPassword, true

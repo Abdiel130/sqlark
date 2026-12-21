@@ -18,7 +18,8 @@ hablan con interfaces**, nunca con un motor concreto.
 │ internal/driver: Driver, Conn, Dialect, capacidades, registro│
 └───────┬──────────────┬──────────────┬──────────────┬────────┘
    drivers/mysql   drivers/sqlite  drivers/postgres drivers/mssql
-   (estable)       (estable)       (planeado)       (planeado)
+   (estable)       (estable)       (planeado,       (planeado,
+                                    fuera del binario)  fuera del binario)
 ```
 
 ## Paquetes
@@ -29,11 +30,13 @@ hablan con interfaces**, nunca con un motor concreto.
 | `internal/cli` | Subcomandos (`ping`, `ls`, `drivers`, `conn`, `vault`, `import`, `export`, `version`); sin argumentos abre la TUI. |
 | `internal/theme` | Identidad visual: paleta «Alba» (oscura y clara), estilos semánticos, glifos y color de cada motor. Ver [identidad.md](identidad.md). |
 | `internal/tui` | Interfaz interactiva: orquesta la pantalla de bóveda, el arranque y la pantalla principal, el reloj de animaciones y el tema según el fondo. |
-| `internal/tui/fx` | Piezas comunes de movimiento y composición: lienzo de celdas, curvas de suavizado, horizonte de marca, superposición de ventanas. |
+| `internal/tui/fx` | Piezas comunes de movimiento y composición: lienzo de celdas, curvas de suavizado, horizonte de marca, superposición de ventanas, y el interruptor de animaciones (con ellas apagadas, cada duración es cero). |
+| `internal/tui/keys` | Registro de atajos: cada acción de cada pantalla (id, título, teclas predeterminadas), las cadenas de pantallas que se buscan al presionar una tecla, los atajos del usuario (`keymap.toml`) encima de los predeterminados y la validación al cambiar uno (teclas fijas, choques, modificador obligatorio). Las pantallas despachan por id de acción, nunca por tecla; la ayuda y la paleta leen de aquí. |
+| `internal/tui/palette` | Paleta de comandos (`F1`): comandos de la pantalla actual, ajustes (`config.toml`) y atajos, buscables; no ejecuta nada, devuelve la acción elegida y lo que hay que guardar para que `internal/tui` lo aplique. |
 | `internal/tui/vaultgate` | Pantalla previa de desbloqueo y creación de la bóveda local cifrada, con animaciones al acertar, al fallar y apagado CRT al tercer intento. |
 | `internal/tui/splash` | Pantalla de arranque animada («amanecer»). |
 | `internal/tui/home` | Pantalla principal: árbol de conexiones (leído y guardado en `connections.toml`), conexiones vivas con sus bases y tablas, detalle y ventanas para agregar, mover y quitar. |
-| `internal/tui/dbview` | Vista de base: pestañas de trabajo (cada una, una tabla con su filtro y posición) con espacio de trabajo que se guarda al salir, lista de tablas ordenable (uso, recientes, frecuentes, a-z, propio; fijadas), rejilla de datos editable con cambios pendientes (compartidos por las pestañas de la misma tabla) y columnas elegidas para copiar, estructura (columnas, índices, relaciones, DDL, info) y barra de consulta. Lee y escribe solo a través de su interfaz `Source`: la implementa la base real (`LiveSource`, sobre `internal/data`) y una base de ejemplo en memoria para las pruebas. Incluye la consola SQL (ejecución en segundo plano, cancelable, resultados por partes) y la vista previa de escrituras. |
+| `internal/tui/dbview` | Vista de base: pestañas de trabajo (cada una, una tabla con su filtro y posición) con espacio de trabajo que se guarda al salir, lista de tablas ordenable (uso, recientes, frecuentes, a-z, propio; fijadas), rejilla de datos editable con cambios pendientes (compartidos por las pestañas de la misma tabla) y columnas elegidas para copiar, estructura (columnas, índices, relaciones, DDL, info) y barra de consulta. Lee y escribe solo a través de su interfaz `Source`: la implementa la base real (`LiveSource`, sobre `internal/data`) y una base de ejemplo en memoria para las pruebas. Incluye la consola SQL (ejecución en segundo plano, cancelable, resultados por partes, historial de consultas) y la vista previa de escrituras. |
 | `internal/schema` | Motor de estructura: decide qué se puede hacer según el modo de la conexión (normal, producción, solo lectura) y qué confirmación pide cada acción, y pasa al adaptador los planes de crear, editar y eliminar bases y tablas. No escribe SQL. |
 | `internal/transfer` | Motor de importar y exportar, común a todos los motores: carga guiones `.sql` (también `.sql.gz`) sentencia por sentencia en una sesión fija, con avance, cancelación y opción de seguir tras un error; respalda bases o tablas a SQL (lo escribe el adaptador con su `Dumper`), exporta tablas o consultas a CSV, JSON o XLSX (este último lo escribe sqlark, sin dependencias) e importa un CSV a una tabla: detecta el separador, el encabezado y la codificación, empareja campos con columnas y carga con el motor de datos. Decide la confirmación según el modo (en producción se escribe el nombre de la base o de la conexión). |
 | `internal/transfer/script` | Lector de guiones por partes: respeta comillas, comentarios, comentarios condicionales y `DELIMITER`, y cuenta líneas y bytes para el avance. |
@@ -41,7 +44,7 @@ hablan con interfaces**, nunca con un motor concreto.
 | `internal/tui/suggest` | Lista flotante de sugerencias, común a la consola, la barra de consulta y el editor de tablas: teclas (tab, flechas, enter, esc), clic y rueda, y dibujo junto al cursor. |
 | `internal/tui/transferform` | Ventana de importar y exportar, común a la pantalla de conexiones (`i`, `E`) y a la vista de base (`E` en la tabla o en un resultado): ruta, formato, contenido, confirmación según el modo, avance y resumen. |
 | `internal/tui/ddlform` | Ventanas de estructura, comunes a la pantalla de conexiones y a la vista de base: formulario de base, editor de tabla (columnas, índices, relaciones y opciones), vista del SQL y confirmación según el modo. |
-| `internal/config` | Rutas XDG; lee y guarda `connections.toml` (carpetas, grupos, conexiones) de forma atómica; historial de uso; preferencias de la interfaz (`prefs.toml`: orden y uso de tablas, espacio de trabajo de cada base); origen de contraseñas; detección de conexiones en `.env`. |
+| `internal/config` | Rutas XDG; lee y guarda `connections.toml` (carpetas, grupos, conexiones) de forma atómica; historial de uso; preferencias de la interfaz (`prefs.toml`: orden y uso de tablas, espacio de trabajo de cada base); ajustes (`config.toml`, con la definición, rango y validación de cada uno), atajos del usuario (`keymap.toml`) e historial de consultas (`queries.jsonl`, sin sentencias con contraseñas); origen de contraseñas; detección de conexiones en `.env`. |
 | `internal/config/envfile` | Lector de archivos `.env` (comillas, multilínea, `${VAR}`); solo lee. |
 | `internal/session` | Motor de sesiones: resuelve lo que se pide abrir (nombre, URL o archivo), obtiene la contraseña (y la guarda/lee de la bóveda si está desbloqueada), abre el túnel SSH si la conexión lo pide, abre con el adaptador, explica los errores y mantiene las conexiones abiertas. CLI y TUI conectan solo por aquí. |
 | `internal/vault` | Bóveda local cifrada (`vault.enc` con Argon2id + XChaCha20-Poly1305) y agente en segundo plano (`agent.sock`) que retiene la llave derivada en memoria durante el TTL configurado. |
@@ -54,7 +57,7 @@ hablan con interfaces**, nunca con un motor concreto.
 | `internal/driver/drivertest` | Suite de conformidad que todo motor debe pasar. |
 | `internal/driver/sqlbase` | Base común de los adaptadores sobre `database/sql`: pool, ping y validación al abrir, cierre único, sesión inicial (solo lectura), consultas con errores clasificados. |
 | `internal/drivers/*` | Un paquete por motor. Se registran en `init()`. |
-| `internal/drivers/all` | Importa todos los motores; es lo único que la CLI importa de ellos. |
+| `internal/drivers/all` | Importa los motores que van en el binario (MySQL/MariaDB y SQLite); es lo único que la CLI importa de ellos. Los planeados conservan su código y sus pruebas, pero no se registran. |
 | `internal/buildinfo` | Versión, commit y fecha inyectados al compilar. |
 
 ## Motores versionados
@@ -219,6 +222,23 @@ sugerir qué revisar) según la categoría, sin conocer los códigos de cada mot
   Un servidor SSH nuevo, o una contraseña SSH que falta, vuelven como error
   (`session.HostKey`, `session.NeedsSSHPassword`) para que la CLI o la TUI
   pregunten; nunca se confía en un servidor sin que el usuario lo decida.
+
+## Rendimiento
+
+Metas: abrir en menos de 100 ms y abrir una tabla de un millón de filas sin
+trabarse. `make bench` las mide sobre bases SQLite desechables, sin tocar
+ninguna base real. Medido en la 1.0 (i5-12400, Linux):
+
+| Medición | Resultado |
+|---|---|
+| Proceso completo (`sqlark drivers`) | 2.4 ms |
+| Interfaz armada hasta el primer cuadro | 0.5 ms |
+| Abrir la tabla de 1 M filas (primera página y conteo) | 3.7 ms |
+| Ir a media tabla (desplazamiento de 500 000) | 10 ms |
+| Filtro y orden sin índice sobre 1 M filas | 60 ms |
+
+La rejilla nunca carga la tabla entera: pide una página (200 filas) y cuenta
+hasta 100 000 en paralelo; pasado eso muestra «más de 100 000».
 
 ## Decisiones
 

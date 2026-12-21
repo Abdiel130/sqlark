@@ -36,13 +36,22 @@ configurable (8h por omisión).`,
 }
 
 func configuredVaultTTL() time.Duration {
-	var prefs *config.Prefs
-	if ps, err := config.OpenPrefs(); err == nil {
-		if p, err := ps.LoadPrefs(); err == nil {
-			prefs = p
-		}
+	return config.ResolveVaultTTL(loadSettings())
+}
+
+// loadSettings lee config.toml (pasando ahí lo que quede en prefs.toml de
+// versiones anteriores). Nunca falla: sin archivo, los valores por omisión.
+func loadSettings() *config.Settings {
+	store, err := config.OpenSettings()
+	if err != nil {
+		return config.DefaultSettings()
 	}
-	return config.ResolveVaultTTL(prefs)
+	var prefs config.PrefsStore
+	if ps, err := config.OpenPrefs(); err == nil {
+		prefs = ps
+	}
+	st, _ := config.LoadSettingsMigrating(store, prefs)
+	return st
 }
 
 func newVaultStatusCmd() *cobra.Command {

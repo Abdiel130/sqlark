@@ -25,7 +25,6 @@ func TestParse(t *testing.T) {
 		{"mariadb://u:p%40ss@db.local/", driver.ConnConfig{
 			Driver: "mysql", Host: "db.local", Port: 3306, User: "u", Password: "p@ss",
 		}},
-		{"postgres://u@h/db", driver.ConnConfig{Driver: "postgres", Host: "h", Port: 5432, User: "u", Database: "db"}},
 		{"sqlite:/tmp/a.db", driver.ConnConfig{Driver: "sqlite", Path: "/tmp/a.db"}},
 		{"sqlite:///tmp/a.db", driver.ConnConfig{Driver: "sqlite", Path: "/tmp/a.db"}},
 		{"sqlite:rel.db", driver.ConnConfig{Driver: "sqlite", Path: "rel.db"}},
@@ -49,6 +48,10 @@ func TestParse(t *testing.T) {
 func TestParseErrors(t *testing.T) {
 	if _, err := dsn.Parse("oracle://x"); !errors.Is(err, driver.ErrUnknownDriver) {
 		t.Errorf("esquema desconocido: %v", err)
+	}
+	// PostgreSQL queda fuera del binario de la 1.0.
+	if _, err := dsn.Parse("postgres://u@h/db"); !errors.Is(err, driver.ErrUnknownDriver) {
+		t.Errorf("motor fuera del binario: %v", err)
 	}
 	if _, err := dsn.Parse("cosa-rara"); !errors.Is(err, dsn.ErrUnrecognized) {
 		t.Errorf("texto sin forma: %v", err)

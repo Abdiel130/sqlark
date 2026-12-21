@@ -150,14 +150,17 @@ func TestVaultPathsAndTTL(t *testing.T) {
 	if got := config.ResolveVaultTTL(nil); got != config.DefaultVaultTTL {
 		t.Errorf("TTL por omisión = %v", got)
 	}
-	if got := config.ResolveVaultTTL(&config.Prefs{VaultTTL: "45m"}); got != 45*time.Minute {
-		t.Errorf("TTL de prefs = %v", got)
+	st := config.DefaultSettings()
+	st.Connection.VaultTTL = config.Duration(45 * time.Minute)
+	if got := config.ResolveVaultTTL(st); got != 45*time.Minute {
+		t.Errorf("TTL de los ajustes = %v", got)
 	}
-	if got := config.ResolveVaultTTL(&config.Prefs{VaultTTL: "invalido"}); got != config.DefaultVaultTTL {
-		t.Errorf("TTL inválido de prefs = %v", got)
+	t.Setenv("SQLARK_VAULT_TTL", "invalido")
+	if got := config.ResolveVaultTTL(st); got != 45*time.Minute {
+		t.Errorf("TTL inválido del entorno se ignora = %v", got)
 	}
 	t.Setenv("SQLARK_VAULT_TTL", "2h")
-	if got := config.ResolveVaultTTL(&config.Prefs{VaultTTL: "45m"}); got != 2*time.Hour {
+	if got := config.ResolveVaultTTL(st); got != 2*time.Hour {
 		t.Errorf("TTL de entorno debe ganar = %v", got)
 	}
 }

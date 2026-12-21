@@ -10,8 +10,9 @@ sqlark sigue la convención XDG:
 | Bóveda cifrada | `$XDG_CONFIG_HOME/sqlark/vault.enc` (por defecto `~/.config/sqlark/vault.enc`) |
 | Agente de bóveda | `$XDG_RUNTIME_DIR/sqlark/agent.sock` (o `$XDG_STATE_HOME/sqlark/agent.sock`) |
 | Último uso y preferencias | `$XDG_STATE_HOME/sqlark/history.toml` y `prefs.toml` |
-| Preferencias *(fase 1)* | `~/.config/sqlark/config.toml` |
-| Atajos *(fase 1)* | `~/.config/sqlark/keymap.toml` |
+| Historial de consultas | `$XDG_STATE_HOME/sqlark/queries.jsonl` |
+| Ajustes | `$XDG_CONFIG_HOME/sqlark/config.toml` (por defecto `~/.config/sqlark/config.toml`) |
+| Atajos | `$XDG_CONFIG_HOME/sqlark/keymap.toml` (por defecto `~/.config/sqlark/keymap.toml`) |
 
 `sqlark conn path` muestra la ruta de las conexiones.
 
@@ -30,6 +31,107 @@ sqlark ping sqlite::memory:
 Parámetros de URL para MySQL/MariaDB: `tls` (`true`, `false`, `skip-verify`,
 `preferred`), `socket`, y cualquier otro se pasa al driver como variable de
 sesión o parámetro (`charset`, `collation`…).
+
+## Ajustes (config.toml)
+
+Todo se ajusta desde la paleta (`F1`, sección **Ajustes**): `Enter` cambia
+un sí/no o pasa a la siguiente opción, y en un número o un tiempo abre el
+valor para escribirlo; `Alt+R` vuelve al predeterminado. Cada cambio se
+aplica al momento y se guarda en `config.toml`, de forma atómica, con
+todas las claves y un comentario en cada una. También se puede editar a
+mano; lo que falte toma su valor por omisión:
+
+```toml
+[data]
+page_rows = 200          # filas que se leen de una tabla cada vez (10 a 10000)
+query_timeout = "15s"    # espera al leer o guardar una tabla (1s a 1h)
+preview_timeout = "1m"   # espera de la vista previa de una escritura (1s a 1h)
+auto_refresh = "1m"      # relectura de la tabla al frente; "0s" la apaga (5s a 1h)
+script_rows = 1000       # filas por consulta de un guion (10 a 100000)
+
+[connection]
+connect_timeout = "10s"  # al conectar y al listar bases y tablas (1s a 5m)
+ssh_keepalive = "15s"    # verificación del túnel SSH; "0s" no verifica (5s a 10m)
+vault_ttl = "8h"         # cuánto queda abierta la bóveda (1m a 720h)
+
+[appearance]
+theme = "auto"           # auto, oscuro o claro
+splash = true            # animación de arranque
+animations = true        # transiciones, brillos y deslizamientos
+sidebar_width = 0        # ancho del panel de tablas; 0 el predeterminado (16 a 80)
+
+[history]
+enabled = true           # guardar las sentencias de la consola
+limit = 5000             # sentencias distintas que se conservan (100 a 100000)
+
+[exit]
+quit_space = "descartar" # Ctrl+Q con el espacio de trabajo: descartar o guardar
+```
+
+- Un número fuera de rango se lleva a su límite y una opción desconocida
+  vuelve a la predeterminada; desde la paleta no se aceptan. Si el archivo
+  tiene un error de escritura se avisa al abrir y se usan los
+  predeterminados.
+- Mandan sobre el archivo: `SQLARK_VAULT_TTL` y `sqlark vault unlock --ttl`
+  sobre `vault_ttl`, `SQLARK_NO_SPLASH` y `--no-splash` sobre `splash`, y
+  `--timeout` sobre `connect_timeout`. Si la variable de entorno está
+  puesta, la paleta lo indica.
+- `vault_ttl` se aplica la próxima vez que se abre la bóveda y
+  `ssh_keepalive` a los túneles que se abran desde ese momento; lo demás,
+  al momento.
+- `vault_ttl` y el ancho del panel vivían antes en `prefs.toml`: la primera
+  vez que se abre esta versión se pasan solos a `config.toml`.
+
+## Atajos y paleta de comandos (keymap.toml)
+
+`F1` abre la paleta en cualquier pantalla. Tiene tres secciones (`Tab`
+cambia): **Comandos** (lo que se puede hacer donde estás, con su tecla;
+`Enter` lo hace), **Ajustes** y **Atajos**. Se escribe para buscar.
+
+En **Atajos**, `Enter` espera la tecla nueva y la pone en lugar de la
+actual, `Alt+A` agrega otra tecla a la misma acción, `Alt+D` la deja sin
+tecla y `Alt+R` vuelve a la predeterminada. Si la tecla ya la usa otra
+acción en la misma pantalla, se avisa con cuál choca y no se cambia. Las
+teclas para moverse, escribir, confirmar o cerrar (`Enter`, `Esc`,
+flechas, `Ctrl+C`…) son fijas; en la consola y en los atajos globales una
+tecla nueva lleva `Ctrl`, `Alt` o es una tecla F, para no chocar con la
+escritura. La ayuda (`?`) y la
+paleta muestran siempre las teclas en uso.
+
+`keymap.toml` guarda solo lo que cambió, por pantalla y acción (el nombre
+aparece en la paleta, debajo de cada atajo); una lista vacía deja la
+acción sin tecla:
+
+```toml
+[datos]
+filter_value = ["z"]
+
+[global]
+quit = ["ctrl+q", "ctrl+w"]
+
+[conexiones]
+lock_vault = []
+```
+
+Pantallas: `global`, `conexiones`, `base`, `tablas`, `datos`,
+`estructura`, `consola` y `resultados`. Un atajo que no existe o que choca
+se avisa al abrir y se ignora.
+
+## Historial de consultas
+
+Cada sentencia que se ejecuta en la consola se guarda en `queries.jsonl` con
+su conexión, base, fecha, duración, filas y si falló. Una que se repite se
+junta con la anterior (sube su cuenta y su fecha) y un guion de varias
+sentencias es una sola entrada. Se conservan las 5000 más recientes
+(`history.limit`). Nunca se guarda una sentencia que lleve una contraseña
+(`IDENTIFIED BY`, `PASSWORD`…).
+
+- `F2` abre el historial filtrado a la base actual; `Tab` muestra todas las
+  bases, se escribe para buscar, `Enter` lleva la consulta al editor y
+  `Supr` la borra del historial.
+- En el editor, `Alt+↑` y `Alt+↓` recorren el historial de la base;
+  al pasar la más reciente vuelve lo que estabas escribiendo.
+- `history.enabled = false` deja de guardar (lo guardado se conserva).
 
 ## connections.toml
 
@@ -148,13 +250,14 @@ las ocultas) y se leen las variables de su `.env`:
   `DB_SOCKET`, y `DATABASE_URL` o `DB_URL`.
 - Con prefijo forman otra conexión: `REPORTS_DB_HOST`, `REPORTS_DB_DATABASE`…
   Si no dicen su motor, se usa el de la conexión principal.
-- Nombres de motor de los frameworks: `pgsql` es PostgreSQL y `sqlsrv` es SQL
-  Server. Un motor desconocido (de otro tipo de base) se omite.
+- Solo se toman MySQL/MariaDB y SQLite: un `.env` de otro motor (`pgsql`,
+  `sqlsrv` u otro tipo de base) se omite.
 - En SQLite, una ruta relativa se toma desde la carpeta del proyecto; sin ruta
   se usa `database/database.sqlite`.
 - Del `.env` se entienden comentarios, `export`, comillas simples y dobles
   (también de varias líneas) y referencias `${OTRA}`; un `$` suelto no se
-  toca, así una contraseña como `pa$$word` llega tal cual.
+  toca, así una contraseña como `pa$$word` llega tal cual. Si `OTRA` no está
+  en el `.env`, se busca en las variables de entorno de la terminal.
 
 Revisar de nuevo una carpeta **solo agrega** lo nuevo: nunca quita ni cambia
 lo que ya está. Si una conexión nueva se llama igual que otra, se le antepone
@@ -170,7 +273,7 @@ Nunca en texto plano. sqlark rechaza `connections.toml` si encuentra una clave
    `pass show …`, `secret-tool lookup …`, `op read …`). Se quita el salto de línea final.
 3. La variable del `.env` del proyecto (conexiones detectadas).
 4. `-p` en la línea de comandos: la pide al conectar.
-5. Bóveda local cifrada (`vault.enc`, Argon2id + XChaCha20-Poly1305): cuando la bóveda está desbloqueada, las contraseñas escritas al conectar (BD o túnel SSH) se guardan cifradas automáticamente por nombre de conexión y no vuelven a pedirse salvo que fallen. Se abre con una contraseña maestra y permanece desbloqueada en el agente local durante `8h` por omisión (`vault_ttl` en `prefs.toml`, `SQLARK_VAULT_TTL` o `sqlark vault unlock --ttl`).
+5. Bóveda local cifrada (`vault.enc`, Argon2id + XChaCha20-Poly1305): cuando la bóveda está desbloqueada, las contraseñas escritas al conectar (BD o túnel SSH) se guardan cifradas automáticamente por nombre de conexión y no vuelven a pedirse salvo que fallen. Se abre con una contraseña maestra y permanece desbloqueada en el agente local durante `8h` por omisión (`vault_ttl` en la sección `[connection]` de `config.toml`, `SQLARK_VAULT_TTL` o `sqlark vault unlock --ttl`).
 6. Si el servidor rechaza la conexión sin contraseña y hay terminal, se pide y se reintenta. Si la bóveda no está activa, se recuerda solo en memoria mientras sqlark está abierto.
 
 Pasar la contraseña en la URL funciona, pero sqlark avisa porque queda en el
@@ -263,3 +366,60 @@ Con `read_only = true` (o `--read-only`) cada conexión del pool se abre con
 `SET SESSION TRANSACTION READ ONLY`: el servidor rechaza cualquier escritura,
 no solo la interfaz.
 - Se activan `foreign_keys` y `busy_timeout` (5 s) en cada conexión.
+
+## Variables de entorno
+
+| Variable | Qué hace |
+|---|---|
+| `XDG_CONFIG_HOME`, `XDG_STATE_HOME`, `XDG_RUNTIME_DIR` | Dónde van los archivos (ver «Rutas»). |
+| `SQLARK_VAULT_TTL` | Cuánto queda abierta la bóveda; manda sobre `connection.vault_ttl`. |
+| `SQLARK_NO_SPLASH` | Sin animación de arranque; manda sobre `appearance.splash`. |
+| `SSH_AUTH_SOCK` | Agente SSH para los túneles. |
+| `USER`, `LOGNAME`, `USERNAME` | Usuario SSH cuando la conexión no lo dice. |
+| La que indique `password_env` | Contraseña de la base o del túnel SSH. |
+
+## Línea de comandos
+
+`sqlark --help` y `sqlark <comando> --help` describen cada opción.
+
+| Comando | Qué hace |
+|---|---|
+| `sqlark` | Abre la interfaz (`--no-splash`, `--demo` con conexiones de ejemplo). |
+| `sqlark ping <conexión>` | Prueba la conexión. |
+| `sqlark ls <conexión>` | Lista bases o tablas. |
+| `sqlark conn list`, `sqlark conn path` | Conexiones guardadas y la ruta del archivo. |
+| `sqlark drivers` | Motores incluidos. |
+| `sqlark import`, `sqlark export` | Correr guiones `.sql`, cargar CSV, respaldar y exportar. |
+| `sqlark vault status\|unlock\|lock\|passwd\|reset` | Bóveda de contraseñas. |
+| `sqlark version` | Versión de sqlark y de cada motor. |
+
+Opciones para todos los comandos: `--timeout` (10 s por omisión) y `--debug`.
+Las de conexión (`ping`, `ls`, `import`, `export`): `-p/--password`,
+`--create`, `--read-only`, `--ssh`, `--ssh-key` y `--ssh-password`.
+
+## Compatibilidad
+
+Desde la 1.0 estos formatos están congelados: una versión 1.x lee lo que
+escribió cualquier 1.x anterior, y los guiones que usan la línea de comandos
+siguen funcionando.
+
+- **Archivos** (`connections.toml`, `config.toml`, `keymap.toml`,
+  `prefs.toml` con el espacio de trabajo, `queries.jsonl` y `vault.enc`):
+  se pueden agregar claves nuevas, siempre opcionales; las que existen no se
+  renombran, no se quitan ni cambian de tipo.
+- **Atajos**: los nombres de pantalla y de acción de `keymap.toml` no
+  cambian; una acción nueva se agrega.
+- **Línea de comandos y variables de entorno**: se pueden agregar comandos,
+  opciones y variables; las que existen no se renombran, no se quitan ni
+  cambian su valor por omisión.
+- **Bóveda**: `vault.enc` lleva su versión de formato. Si alguna vez cambia,
+  sqlark sigue leyendo la anterior y la convierte al guardar.
+- Un cambio incompatible solo puede llegar en una 2.0, y con migración.
+
+Volver a una versión anterior no está garantizado: una 1.0 rechaza en
+`connections.toml` una clave que agregó una 1.x posterior, y en los demás
+archivos la ignora y la pierde al guardar.
+
+Si sqlark encuentra dañado `config.toml`, `keymap.toml` o `prefs.toml`, avisa,
+usa los valores por omisión y antes de reescribirlo guarda una copia del
+archivo original en `<archivo>.bak`.

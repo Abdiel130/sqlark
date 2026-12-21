@@ -62,7 +62,12 @@ func TestEngineVersions(t *testing.T) {
 		v := readVersion(t, f)
 		d, err := driver.Lookup(name)
 		if err != nil {
-			t.Errorf("internal/drivers/%s tiene VERSION pero no hay adaptador registrado con ese nombre (¿falta en drivers/all?)", name)
+			// Un adaptador planeado (0.0.0) puede quedar fuera del binario
+			// (PostgreSQL y SQL Server hasta después de la 1.0); uno que ya
+			// funciona tiene que estar en drivers/all.
+			if v != "0.0.0" {
+				t.Errorf("internal/drivers/%s tiene VERSION %s pero no hay adaptador registrado con ese nombre (¿falta en drivers/all?)", name, v)
+			}
 			continue
 		}
 		registered[d.Info().Name] = true
@@ -94,5 +99,26 @@ func TestChangelog(t *testing.T) {
 	}
 	if !strings.Contains(s, "\n## [Unreleased]\n") {
 		t.Error("CHANGELOG.md debe tener la sección ## [Unreleased]")
+	}
+}
+
+// La versión que muestra README.md es la de CHANGELOG.md; ./up-version.sh
+// cambia las dos.
+func TestReadmeVersion(t *testing.T) {
+	changelog, err := os.ReadFile(filepath.Join("..", "..", "CHANGELOG.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	readme, err := os.ReadFile(filepath.Join("..", "..", "README.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := regexp.MustCompile(`\A# version=(\S+)`).FindSubmatch(changelog)
+	got := regexp.MustCompile(`<!-- version -->([^<]+)<!-- /version -->`).FindAllSubmatch(readme, -1)
+	if want == nil || len(got) != 1 {
+		t.Fatalf("README.md debe tener una sola versión entre <!-- version --> y <!-- /version --> (hay %d)", len(got))
+	}
+	if string(got[0][1]) != string(want[1]) {
+		t.Errorf("README.md muestra la versión %s y CHANGELOG.md la %s: usar ./up-version.sh", got[0][1], want[1])
 	}
 }

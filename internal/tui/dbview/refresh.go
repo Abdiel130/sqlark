@@ -22,10 +22,10 @@ import (
 // La lectura automática solo pide una página (con su conteo, que ya tiene
 // tope) y se salta si se está editando, hay cambios sin guardar, una ventana
 // abierta o la consola ocupa la conexión: nunca pisa trabajo del usuario.
-const (
-	refreshEvery = time.Minute
-	staleAfter   = 15 * time.Second
-)
+const staleAfter = 15 * time.Second
+
+// refreshEvery es cada cuánto se lee sola la tabla al frente (0: nunca).
+func (m *Model) refreshEvery() time.Duration { return m.st().Data.AutoRefresh.D() }
 
 // pollMsg es el turno de la lectura automática; gen descarta los turnos de
 // un reloj anterior (al volver el foco se empieza uno nuevo).
@@ -42,7 +42,11 @@ func (m *Model) Poll() tea.Cmd {
 func (m *Model) schedulePoll() tea.Cmd {
 	m.pollGen++
 	gen := m.pollGen
-	return tea.Tick(refreshEvery, func(time.Time) tea.Msg { return pollMsg{gen: gen} })
+	every := m.refreshEvery()
+	if every <= 0 {
+		return nil // apagada: el gen nuevo descarta el turno que estuviera en camino
+	}
+	return tea.Tick(every, func(time.Time) tea.Msg { return pollMsg{gen: gen} })
 }
 
 func (m *Model) onPoll(msg pollMsg) tea.Cmd {
@@ -50,7 +54,7 @@ func (m *Model) onPoll(msg pollMsg) tea.Cmd {
 		// Sin foco el reloj se detiene: al volver se lee y se reanuda.
 		return nil
 	}
-	return tea.Batch(m.autoRefresh(refreshEvery/2), m.schedulePoll())
+	return tea.Batch(m.autoRefresh(m.refreshEvery()/2), m.schedulePoll())
 }
 
 // onFocus reanuda la lectura automática y, si lo que se ve ya es viejo, lo

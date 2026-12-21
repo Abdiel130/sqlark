@@ -63,11 +63,16 @@ de comandos.`,
 		Args:          cobra.ArbitraryArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if len(args) == 0 && isTerminal(stdin) && isTerminalW(stdout) {
+				// Sin --timeout manda el ajuste de la interfaz (config.toml).
+				timeout := g.timeout
+				if !cmd.Flags().Changed("timeout") {
+					timeout = 0
+				}
 				return tui.Run(cmd.Context(), tui.Options{
 					Version:  buildinfo.Version,
 					NoSplash: g.noSplash || os.Getenv("SQLARK_NO_SPLASH") != "",
 					Demo:     g.demo,
-					Timeout:  g.timeout,
+					Timeout:  timeout,
 					In:       stdin,
 					Out:      stdout,
 				})

@@ -1,0 +1,11 @@
+fileFormat.v int
+fileFormat.kdf vault.kdfParams
+fileFormat.nonce []uint8
+fileFormat.data []uint8
+kdfParams.alg string
+kdfParams.salt []uint8
+kdfParams.t uint32
+kdfParams.m uint32
+kdfParams.p uint8
+Secret.db *string (opcional)
+Secret.ssh *string (opcional)

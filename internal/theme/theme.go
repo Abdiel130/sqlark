@@ -61,6 +61,14 @@ const (
 	GlyphSnippet  = "»" // fragmento armado (lista de columnas, unión)
 )
 
+// KeyNames son los nombres cortos de las teclas especiales al mostrar un
+// atajo (ayuda, paleta de comandos y pies de pantalla).
+var KeyNames = map[string]string{
+	"enter": GlyphEnter, "left": "←", "right": "→", "up": "↑", "down": "↓",
+	"space": "espacio", "backspace": "⌫", "delete": "supr", "pgup": "repág", "pgdown": "avpág",
+	"home": "inicio", "end": "fin",
+}
+
 // glyphSpin son los cuadros del indicador de espera: el sol que gira
 // alrededor del horizonte.
 var glyphSpin = [...]string{"◐", "◓", "◑", "◒"}

@@ -46,7 +46,7 @@ type sheetMsg struct {
 // newSheet arma la rejilla con sus columnas y las primeras filas. Si el
 // cursor no terminó, se queda abierto para pedir más.
 func newSheet(cols []Column, rows [][]Value, cur *data.Cursor, empty string, stop func()) *sheet {
-	v := newTableView("")
+	v := newTableView("", 0)
 	v.sheet, v.empty = true, empty
 	v.schema = &Schema{Columns: cols}
 	more := cur != nil && !cur.Done()

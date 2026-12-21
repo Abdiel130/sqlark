@@ -198,8 +198,8 @@ func (m *Model) tabsLine(v *tableView, w int) string {
 // anterior a la nueva.
 func (m *Model) underline(g geom) (x, w int) {
 	x, w = m.tabSlot(g, m.tab)
-	if age := m.now.Sub(m.tabAt); age < tabDur && m.tabX0[1] > 0 {
-		k := fx.OutCubic(fx.Progress(age, 0, tabDur))
+	if age := m.now.Sub(m.tabAt); age < fx.Dur(tabDur) && m.tabX0[1] > 0 {
+		k := fx.OutCubic(fx.Progress(age, 0, fx.Dur(tabDur)))
 		x = int(fx.Lerp(float64(m.tabX0[0]), float64(x), k) + 0.5)
 		w = int(fx.Lerp(float64(m.tabX0[1]), float64(w), k) + 0.5)
 	}
@@ -236,7 +236,7 @@ func (m *Model) stripLine(v *tableView, w int) string {
 			save = "revisar y guardar"
 		}
 		return t.Warn.Render(theme.GlyphEdited+" "+plural(n, "cambio sin guardar", "cambios sin guardar")) +
-			"   " + t.Hints("ctrl+s", save, "u", "deshacer")
+			"   " + m.hints("@base.save", save, "@datos.undo", "deshacer")
 	}
 	return ""
 }

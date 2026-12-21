@@ -32,6 +32,28 @@ archives:
         formats: [zip]
     files: [LICENSE, README.md, CHANGELOG.md]
 
+# Paquete .deb (Debian, Ubuntu y derivados), adjunto al release con nombre
+# estable: sqlark_linux_<arch>.deb, para descargarlo de releases/latest.
+nfpms:
+  - id: deb
+    package_name: sqlark
+    file_name_template: "{{ .ProjectName }}_{{ .Os }}_{{ .Arch }}"
+    formats: [deb]
+    vendor: Abdiel Chávez
+    maintainer: Abdiel Chávez
+    homepage: https://github.com/Abdiel130/sqlark
+    license: GPL-3.0-only
+    description: |-
+      Cliente de bases de datos para la terminal (MySQL, MariaDB y SQLite).
+      Navega con el teclado, edita celdas y guarda todo en una transacción.
+    section: database
+    bindir: /usr/bin
+    contents:
+      - src: LICENSE
+        dst: /usr/share/doc/sqlark/copyright
+      - src: CHANGELOG.md
+        dst: /usr/share/doc/sqlark/CHANGELOG.md
+
 checksum:
   name_template: checksums.txt
 

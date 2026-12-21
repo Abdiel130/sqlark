@@ -11,6 +11,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/Abdiel130/sqlark/internal/config"
 	"github.com/Abdiel130/sqlark/internal/data"
 	"github.com/Abdiel130/sqlark/internal/driver"
 	"github.com/Abdiel130/sqlark/internal/drivers/sqlite"
@@ -80,7 +81,7 @@ func keyCode(m *Model, code rune, mod tea.KeyMod) {
 func TestVistaRealLeeYGuardaEnLaBase(t *testing.T) {
 	m, db := openLive(t, Options{})
 	v := m.mustTable(t, "clientes")
-	if !v.res.More || len(v.res.Rows) != defaultLimit || v.res.Total != 1200 {
+	if !v.res.More || len(v.res.Rows) != config.DefaultPageRows || v.res.Total != 1200 {
 		t.Fatalf("primera página: %d filas, more=%v, total=%d", len(v.res.Rows), v.res.More, v.res.Total)
 	}
 	s := screen(m)

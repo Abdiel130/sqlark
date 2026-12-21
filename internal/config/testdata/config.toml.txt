@@ -1,0 +1,15 @@
+data.page_rows
+data.query_timeout
+data.preview_timeout
+data.auto_refresh
+data.script_rows
+connection.connect_timeout
+connection.ssh_keepalive
+connection.vault_ttl
+appearance.theme
+appearance.splash
+appearance.animations
+appearance.sidebar_width
+history.enabled
+history.limit
+exit.quit_space

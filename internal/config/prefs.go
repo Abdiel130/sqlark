@@ -38,26 +38,25 @@ const DefaultVaultTTL = 8 * time.Hour
 
 // Prefs son las preferencias de la interfaz.
 type Prefs struct {
-	// SidebarWidth es el ancho del panel de tablas (0: el predeterminado).
-	SidebarWidth int `toml:"sidebar_width,omitempty"`
-	// VaultTTL es cuánto tiempo queda desbloqueada la bóveda (ej. "8h", "30m").
-	VaultTTL string `toml:"vault_ttl,omitempty"`
+	// SidebarWidth y VaultTTL se mudaron a config.toml (Settings); se leen
+	// solo para pasarlos allá una vez (MigratePrefs).
+	SidebarWidth int    `toml:"sidebar_width,omitempty"`
+	VaultTTL     string `toml:"vault_ttl,omitempty"`
 	// Bases guarda lo de cada base, con la clave «conexión/base».
 	Bases map[string]*BasePrefs `toml:"bases,omitempty"`
 }
 
 // ResolveVaultTTL devuelve la duración configurada para mantener la bóveda
-// desbloqueada. Prioridad: SQLARK_VAULT_TTL > Prefs.VaultTTL > DefaultVaultTTL.
-func ResolveVaultTTL(p *Prefs) time.Duration {
+// desbloqueada. Prioridad: SQLARK_VAULT_TTL > el ajuste de config.toml >
+// DefaultVaultTTL.
+func ResolveVaultTTL(s *Settings) time.Duration {
 	if raw := os.Getenv("SQLARK_VAULT_TTL"); raw != "" {
 		if d, err := time.ParseDuration(raw); err == nil && d > 0 {
 			return d
 		}
 	}
-	if p != nil && p.VaultTTL != "" {
-		if d, err := time.ParseDuration(p.VaultTTL); err == nil && d > 0 {
-			return d
-		}
+	if s != nil && s.Connection.VaultTTL > 0 {
+		return s.Connection.VaultTTL.D()
 	}
 	return DefaultVaultTTL
 }
@@ -250,7 +249,8 @@ func OpenPrefs() (*FilePrefs, error) {
 func NewFilePrefs(path string) *FilePrefs { return &FilePrefs{path: path} }
 
 // LoadPrefs lee el archivo. Si no existe o está dañado devuelve preferencias
-// vacías (y el error de lectura, solo informativo).
+// vacías (y el error de lectura, solo informativo); uno dañado queda copiado
+// en prefs.toml.bak antes de que el siguiente guardado lo reemplace.
 func (s *FilePrefs) LoadPrefs() (*Prefs, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -263,6 +263,7 @@ func (s *FilePrefs) LoadPrefs() (*Prefs, error) {
 		return p, err
 	}
 	if _, err := toml.Decode(string(data), p); err != nil {
+		keepDamaged(s.path, data)
 		return &Prefs{}, nil
 	}
 	return p, nil

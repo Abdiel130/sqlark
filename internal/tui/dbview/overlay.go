@@ -78,42 +78,54 @@ func (helpModal) update(_ *Model, k tea.KeyPressMsg) (bool, tea.Cmd) {
 	return false, nil
 }
 
+// helpGroups son las teclas de la ayuda. «@ámbito.acción» se cambia por la
+// tecla en uso (los atajos se pueden cambiar); lo demás es fijo.
 var helpGroups = []struct {
 	title string
 	keys  [][2]string
 }{
 	{"Moverse", [][2]string{
-		{"tab", "tablas ⇄ datos"}, {"1-6  [ ]", "datos, columnas, índices…"}, {"↑↓←→ hjkl", "celdas"},
+		{"tab", "tablas ⇄ datos"}, {"1-6  @base.tab_prev @base.tab_next", "datos, columnas, índices…"}, {"↑↓←→ hjkl", "celdas"},
 		{"ctrl+flecha", "hasta el extremo en esa dirección"}, {"g G  0 $", "primera y última fila o columna"},
 		{"pgup pgdn", "página (H L: saltar columnas)"}, {"esc", "volver un nivel"},
+		{"@global.palette", "paleta: comandos, ajustes y atajos"}, {"@global.quit", "salir de la base sin preguntar"},
 	}},
 	{"Tablas", [][2]string{
-		{"/", "buscar tabla"}, {"o", "orden: inteligente, recientes, frecuentes, a-z, tuyo"}, {"p", "fijar arriba"},
-		{"K J", "mover (orden propio)"}, {"⏎", "abrir"}, {"r", "recargar lista"},
-		{"n  e  d", "crear, editar o eliminar tabla"}, {"E", "exportar la tabla (SQL, CSV, JSON o XLSX)"},
-		{"i", "importar un CSV a la tabla"},
+		{"@tablas.search", "buscar tabla"}, {"@tablas.sort_next", "orden: inteligente, recientes, frecuentes, a-z, tuyo"},
+		{"@tablas.pin", "fijar arriba"}, {"@tablas.move_up @tablas.move_down", "mover (orden propio)"},
+		{"⏎", "abrir"}, {"@tablas.reload", "recargar lista"},
+		{"@tablas.create  @tablas.edit  @tablas.drop", "crear, editar o eliminar tabla"},
+		{"@tablas.export", "exportar la tabla (SQL, CSV, JSON o XLSX)"},
+		{"@tablas.import", "importar un CSV a la tabla"},
 	}},
 	{"Editar", [][2]string{
-		{"⏎ e", "editar celda"}, {"n  N", "fila nueva o copia de esta"}, {"d", "marcar para borrar"},
-		{"u", "deshacer"}, {"ctrl+s", "guardar (producción: revisar antes)"}, {"ctrl+n", "NULL (al editar)"},
+		{"@datos.edit", "editar celda"}, {"@datos.new_row  @datos.copy_row_new", "fila nueva o copia de esta"},
+		{"@datos.delete_row", "marcar para borrar"}, {"@datos.undo", "deshacer"},
+		{"@base.save", "guardar (producción: revisar antes)"}, {"ctrl+n", "NULL (al editar)"},
 		{"⏎ en JSON", "editor grande: ctrl+s listo, ctrl+f formatear"},
 	}},
 	{"Datos", [][2]string{
-		{"/", "filtrar (where, orden, límite)"}, {"f  F  x", "filtrar, excluir este valor, quitar"},
-		{"s", "ordenar por la columna"}, {"v", "un registro a la vez (←→ filas)"}, {"space", "ficha al lado"},
-		{"c  C", "copiar celda (o las elegidas) o fila"}, {"shift+←→ m", "elegir columnas (registro: shift+↑↓)"},
-		{"+ - =", "ancho de la columna"}, {"r", "volver a leer la tabla"},
-		{"f5", "actualizar todo (sola cada minuto)"}, {"E", "exportar lo que se ve (columnas, filtro, orden)"},
-		{"I", "importar un CSV a la tabla"},
+		{"@datos.filter", "filtrar (where, orden, límite)"},
+		{"@datos.filter_value  @datos.exclude_value  @datos.clear_filter", "filtrar, excluir este valor, quitar"},
+		{"@datos.sort", "ordenar por la columna"}, {"@datos.vertical", "un registro a la vez (←→ filas)"},
+		{"@datos.record", "ficha al lado"},
+		{"@datos.copy  @datos.copy_row", "copiar celda (o las elegidas) o fila"},
+		{"shift+←→ @datos.select_column", "elegir columnas (registro: shift+↑↓)"},
+		{"@datos.wider @datos.narrower @datos.width_reset", "ancho de la columna"}, {"@datos.reread", "volver a leer la tabla"},
+		{"@base.refresh_all", "actualizar todo (y solo, si está activo)"},
+		{"@datos.export", "exportar lo que se ve (columnas, filtro, orden)"},
+		{"@datos.import", "importar un CSV a la tabla"},
 	}},
 	{"Consola SQL", [][2]string{
-		{"ctrl+e", "abrir o cerrar la consola"}, {"ctrl+r", "ejecutar la sentencia del cursor"},
-		{"f5  alt+r", "ejecutar todo (en una transacción)"}, {"ctrl+p", "vista previa de una escritura"},
-		{"esc", "cancelar lo que corre / ir a resultados"}, {"[ ]", "resultado anterior o siguiente"},
+		{"@base.console", "abrir o cerrar la consola"}, {"@consola.run", "ejecutar la sentencia del cursor"},
+		{"@consola.run_all", "ejecutar todo (en una transacción)"}, {"@consola.preview", "vista previa de una escritura"},
+		{"@base.history", "historial de consultas (tab: todas las bases)"},
+		{"@consola.history_prev @consola.history_next", "consulta anterior o siguiente del historial"},
+		{"esc", "cancelar lo que corre / ir a resultados"}, {"@resultados.prev @resultados.next", "resultado anterior o siguiente"},
 		{"producción", "las escrituras siempre se previsualizan"},
 		{"v (ctrl+t)", "en la vista previa: filas o tabla completas"},
 		{"n", "en la tabla completa: siguiente fila que cambia"},
-		{"E en resultados", "exportar el resultado (o sus columnas elegidas)"},
+		{"@resultados.export en resultados", "exportar el resultado (o sus columnas elegidas)"},
 	}},
 	{"Autocompletado", [][2]string{
 		{"al escribir", "tablas, columnas y lo que sigue según la posición"},
@@ -128,9 +140,9 @@ var helpGroups = []struct {
 		{"clic medio", "abrir en otra pestaña o cerrarla"}, {"shift+clic", "elegir columna (o alt+clic)"},
 	}},
 	{"Pestañas", [][2]string{
-		{"ctrl+t", "pestaña nueva"}, {"ctrl+w", "cerrar pestaña"}, {"alt+1-9", "ir a la pestaña"},
-		{"alt+←→", "anterior o siguiente (ctrl+pgup pgdn)"}, {"ctrl+⏎", "en tablas: abrir en otra pestaña"},
-		{">  <", "relación en otra pestaña y volver"},
+		{"@base.new_tab", "pestaña nueva"}, {"@base.close_tab", "cerrar pestaña"}, {"alt+1-9", "ir a la pestaña"},
+		{"@base.prev_tab @base.next_tab", "anterior o siguiente"}, {"@tablas.open_tab", "en tablas: abrir en otra pestaña"},
+		{"@datos.follow  @datos.back", "relación en otra pestaña y volver"},
 	}},
 }
 
@@ -142,7 +154,8 @@ func (helpModal) view(m *Model) (string, []string, int) {
 		grp := helpGroups[g]
 		out := []string{t.Section.Render(strings.ToUpper(grp.title))}
 		for _, k := range grp.keys {
-			out = append(out, t.Key.Render(align(k[0], 11, false))+" "+t.Muted.Render(cut(k[1], colW-12)))
+			key := cut(m.keys().Expand(k[0]), 15)
+			out = append(out, t.Key.Render(align(key, 15, false))+" "+t.Muted.Render(cut(k[1], colW-16)))
 		}
 		return append(out, "")
 	}
@@ -197,8 +210,9 @@ func (m *Model) apply(v *tableView) tea.Cmd {
 	v.applying, v.since = true, m.now
 	v.insertedDelta = len(v.pend.inserts) - len(v.pend.deletes)
 	src, name, n := m.o.Source, v.name, v.pend.count()
+	timeout := m.queryTimeout()
 	return func() tea.Msg {
-		ctx, cancel := context.WithTimeout(context.Background(), queryTimeout)
+		ctx, cancel := context.WithTimeout(context.Background(), timeout)
 		defer cancel()
 		return appliedMsg{v: v, n: n, err: src.Apply(ctx, name, changes)}
 	}
@@ -283,7 +297,12 @@ func (r *reviewModal) hints(m *Model) string {
 
 // --- Salir con cambios -------------------------------------------------------
 
-type leaveConfirm struct{ changes, tables int }
+// leaveConfirm pregunta antes de salir con cambios sin guardar; quit: se
+// sale con el atajo de salir directo (sin preguntar por el espacio).
+type leaveConfirm struct {
+	changes, tables int
+	quit            bool
+}
 
 func (l *leaveConfirm) update(m *Model, k tea.KeyPressMsg) (bool, tea.Cmd) {
 	switch k.String() {
@@ -292,6 +311,10 @@ func (l *leaveConfirm) update(m *Model, k tea.KeyPressMsg) (bool, tea.Cmd) {
 	case "D":
 		for _, p := range m.pend {
 			p.reset()
+		}
+		if l.quit {
+			m.closeSpace()
+			return true, nil
 		}
 		m.askSpace()
 		return true, nil

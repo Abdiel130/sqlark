@@ -33,7 +33,7 @@ func (m *Model) barSlots(w int) []barSlot {
 	withOrder := w >= 72
 	right := w - 1
 	var out []barSlot
-	limit := barSlot{field: 2, label: "límite", w: limitW, example: itoa(defaultLimit)}
+	limit := barSlot{field: 2, label: "límite", w: limitW, example: itoa(m.pageRows())}
 	limit.x = right - limitW
 	limit.labelX = limit.x - runeLen(limit.label) - 1
 	right = limit.labelX - 3
