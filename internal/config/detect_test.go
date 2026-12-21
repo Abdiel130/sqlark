@@ -70,9 +70,9 @@ func TestDetectaURLYSQLite(t *testing.T) {
 	if len(got) != 1 || got[0].Config.Path != "/p/blog/data/app.db" || got[0].Name != "app" {
 		t.Fatalf("SQLite relativa: %+v", got)
 	}
-	got = config.DetectEnv(env(t, "DB_CONNECTION=pgsql\nDB_HOST=h\nDB_DATABASE=x\n"), "/p")
-	if len(got) != 1 || got[0].Config.Driver != "postgres" || got[0].Config.Port != 5432 {
-		t.Fatalf("pgsql: %+v", got)
+	// PostgreSQL no viene en el binario de la 1.0: su .env se omite.
+	if got := config.DetectEnv(env(t, "DB_CONNECTION=pgsql\nDB_HOST=h\nDB_DATABASE=x\n"), "/p"); len(got) != 0 {
+		t.Errorf("pgsql se omite: %+v", got)
 	}
 	if got := config.DetectEnv(env(t, "DB_CONNECTION=mongodb\nDB_HOST=h\n"), "/p"); len(got) != 0 {
 		t.Errorf("un motor desconocido se omite: %+v", got)

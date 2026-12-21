@@ -51,7 +51,7 @@ type geom struct {
 }
 
 func (m *Model) sideWidth() int {
-	w := m.prefs.SidebarWidth
+	w := m.st().Appearance.SidebarWidth
 	if w <= 0 {
 		w = min(max(m.w*22/100, 24), 34)
 	}
@@ -274,7 +274,7 @@ func ansiWidth(s string) int { return ansi.StringWidth(s) }
 func (m *Model) footer() string {
 	t := m.th
 	pairs := m.footerHints()
-	right := t.Hints("?", "ayuda", "q", "volver")
+	right := m.hints("@base.help", "ayuda", "@base.leave", "volver")
 	if s := m.toastView(); s != "" {
 		right = s
 	}
@@ -282,7 +282,7 @@ func (m *Model) footer() string {
 	var parts []string
 	used := 0
 	for i := 0; i+1 < len(pairs); i += 2 {
-		h := t.Hint(pairs[i], pairs[i+1])
+		h := t.Hint(m.keys().Expand(pairs[i]), pairs[i+1])
 		w := ansi.StringWidth(h)
 		if used > 0 {
 			w += 3
@@ -319,57 +319,57 @@ func (m *Model) footerHints() []string {
 	case m.modal != nil:
 		return nil
 	case m.consoleOn && m.focus == focusMain && m.console.onResults:
-		return []string{"↑↓←→", "mover", "c", "copiar", "C", "fila", "[ ]", "otro resultado", "esc", "editor", "ctrl+e", "cerrar consola"}
+		return []string{"↑↓←→", "mover", "c", "copiar", "C", "fila", "@resultados.prev @resultados.next", "otro resultado", "esc", "editor", "@base.console", "cerrar consola"}
 	case m.consoleOn && m.focus == focusMain:
-		h := []string{"ctrl+r", "ejecutar", "f5", "todo", "ctrl+p", "vista previa"}
+		h := []string{"@consola.run", "ejecutar", "@consola.run_all", "todo", "@consola.preview", "vista previa", "@base.history", "historial"}
 		if len(m.console.out) > 0 {
 			h = append(h, "esc", "resultados")
 		}
-		return append(h, "shift+tab", "tablas", "ctrl+e", "cerrar consola")
+		return append(h, "shift+tab", "tablas", "@base.console", "cerrar consola")
 	case m.focus == focusBar:
 		return []string{theme.GlyphEnter, "aplicar", "tab", "completar/siguiente", "↑↓", "historial", "esc", "cancelar"}
 	case m.focus == focusTables && m.side.searching:
 		return []string{"↑↓", "elegir", theme.GlyphEnter, "abrir", "ctrl+" + theme.GlyphEnter, "en otra pestaña", "esc", "cancelar"}
 	case m.focus == focusTables:
-		return []string{theme.GlyphEnter, "abrir", "ctrl+" + theme.GlyphEnter, "en otra pestaña", "/", "buscar", "o", "orden", "p", "fijar", "K J", "mover", "tab", "datos", "ctrl+t", "pestaña nueva"}
+		return []string{theme.GlyphEnter, "abrir", "@tablas.open_tab", "en otra pestaña", "@tablas.search", "buscar", "@tablas.sort_next", "orden", "@tablas.pin", "fijar", "@tablas.move_up @tablas.move_down", "mover", "tab", "datos", "@base.new_tab", "pestaña nueva"}
 	case v == nil:
-		return []string{"tab", "tablas", "ctrl+t", "pestaña nueva", "ctrl+e", "consola SQL"}
+		return []string{"tab", "tablas", "@base.new_tab", "pestaña nueva", "@base.console", "consola SQL"}
 	case m.tab == tabData:
 		var h []string
 		if v.pend.count() > 0 {
-			h = append(h, "ctrl+s", "guardar", "u", "deshacer")
+			h = append(h, "@base.save", "guardar", "@datos.undo", "deshacer")
 		}
 		if n := len(v.sel); n > 0 {
-			h = append(h, "c", "copiar "+plural(n, "columna", "columnas"), "C", "copiar fila", "esc", "quitar selección")
+			h = append(h, "@datos.copy", "copiar "+plural(n, "columna", "columnas"), "@datos.copy_row", "copiar fila", "esc", "quitar selección")
 		}
 		if v.vertical {
 			h = append(h, "←→", "fila", "↑↓", "columna")
 		}
 		if c := m.curColumn(v); c != nil && c.Ref != nil {
-			h = append(h, ">", "abrir "+c.Ref.Table)
+			h = append(h, "@datos.follow", "abrir "+c.Ref.Table)
 		}
 		if v.vertical {
-			h = append(h, theme.GlyphEnter, "editar", "v", "ver tabla", "/", "filtrar", "f", "este valor", "c", "copiar")
+			h = append(h, theme.GlyphEnter, "editar", "@datos.vertical", "ver tabla", "@datos.filter", "filtrar", "@datos.filter_value", "este valor", "@datos.copy", "copiar")
 		} else {
-			h = append(h, theme.GlyphEnter, "editar", "/", "filtrar", "f", "este valor", "c", "copiar", "shift+←→", "elegir columnas")
+			h = append(h, theme.GlyphEnter, "editar", "@datos.filter", "filtrar", "@datos.filter_value", "este valor", "@datos.copy", "copiar", "shift+←→", "elegir columnas")
 		}
 		if v.where != "" {
-			h = append(h, "x", "quitar filtro")
+			h = append(h, "@datos.clear_filter", "quitar filtro")
 		}
 		h = append(h, m.backHint()...)
-		h = append(h, "n", "nueva", "d", "borrar", "s", "ordenar")
+		h = append(h, "@datos.new_row", "nueva", "@datos.delete_row", "borrar", "@datos.sort", "ordenar")
 		if !v.vertical {
-			h = append(h, "v", "registro", "space", "ficha")
+			h = append(h, "@datos.vertical", "registro", "@datos.record", "ficha")
 		}
 		return h
 	case m.tab == tabColumns:
-		return append([]string{theme.GlyphEnter, "ver en datos", "↑↓", "mover", "c", "copiar"}, append(m.backHint(), "tab", "tablas")...)
+		return append([]string{theme.GlyphEnter, "ver en datos", "↑↓", "mover", "@estructura.copy", "copiar"}, append(m.backHint(), "tab", "tablas")...)
 	case m.tab == tabRelations:
 		return append([]string{theme.GlyphEnter, "abrir en pestaña", "↑↓", "mover"}, append(m.backHint(), "tab", "tablas")...)
 	case m.tab == tabDDL:
-		return []string{"↑↓", "desplazar", "c", "copiar DDL", "tab", "tablas"}
+		return []string{"↑↓", "desplazar", "@estructura.copy", "copiar DDL", "tab", "tablas"}
 	}
-	return []string{"↑↓", "mover", "c", "copiar", "tab", "tablas"}
+	return []string{"↑↓", "mover", "@estructura.copy", "copiar", "tab", "tablas"}
 }
 
 // backHint es «< volver a …» si la pestaña se abrió desde otra.
@@ -379,9 +379,22 @@ func (m *Model) backHint() []string {
 		if name == "" {
 			name = "la anterior"
 		}
-		return []string{"<", "volver a " + name}
+		back := "@datos.back"
+		if m.tab != tabData {
+			back = "@estructura.back"
+		}
+		return []string{back, "volver a " + name}
 	}
 	return nil
+}
+
+// hints es t.Hints con las teclas «@pantalla.acción» cambiadas por las
+// que están en uso, así la ayuda sigue a los atajos del usuario.
+func (m *Model) hints(pairs ...string) string {
+	for i := 0; i < len(pairs); i += 2 {
+		pairs[i] = m.keys().Expand(pairs[i])
+	}
+	return m.th.Hints(pairs...)
 }
 
 func (m *Model) toastView() string {
@@ -407,6 +420,6 @@ func (m *Model) toastView() string {
 	if maxW := max(m.w*3/5, 20); ansi.StringWidth(text) > maxW {
 		text = ansi.Truncate(text, maxW, theme.GlyphMore)
 	}
-	k := fx.Progress(age, 0, fadeDur) * (1 - fx.Progress(age, dur-fadeDur*2, fadeDur*2))
+	k := fx.Progress(age, 0, fx.Dur(fadeDur)) * (1 - fx.Progress(age, dur-fx.Dur(fadeDur)*2, fx.Dur(fadeDur)*2))
 	return theme.Fg(p.Ink.Mix(col, k)).Bold(true).Render(icon) + " " + theme.Fg(p.Ink.Mix(p.Text, k)).Render(text)
 }

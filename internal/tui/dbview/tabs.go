@@ -405,12 +405,23 @@ func (m *Model) listKey(k tea.KeyPressMsg) tea.Cmd {
 		v.lcur[t], v.loff[t] = n-1, n
 	case "enter", "right", "l":
 		return m.activate(v)
-	case "c":
-		return m.copyListItem(v)
-	case "<", "backspace":
-		return m.back()
 	case "esc", "left", "h":
 		m.focus = focusTables
+	}
+	return nil
+}
+
+// structureAction es una acción de las pestañas de estructura.
+func (m *Model) structureAction(id string) tea.Cmd {
+	v := m.view()
+	if v == nil {
+		return nil
+	}
+	switch id {
+	case "copy":
+		return m.copyListItem(v)
+	case "back":
+		return m.back()
 	}
 	return nil
 }

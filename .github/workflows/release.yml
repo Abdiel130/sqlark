@@ -25,6 +25,8 @@ jobs:
             echo "El tag $GITHUB_REF_NAME no coincide con '# version=' de CHANGELOG.md ($want)." >&2
             exit 1
           fi
+      - name: CHANGELOG.md tiene las notas de la versión
+        run: scripts/release-notes.sh "$GITHUB_REF_NAME" > /dev/null
       - run: go vet ./...
       - run: go test -race ./...
       - uses: golangci/golangci-lint-action@v9
@@ -43,9 +45,12 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
+      # La descripción del release es la sección de la versión en CHANGELOG.md.
+      - name: Notas del release
+        run: scripts/release-notes.sh "$GITHUB_REF_NAME" > "$RUNNER_TEMP/notas.md"
       - uses: goreleaser/goreleaser-action@v7
         with:
           version: "~> v2"
-          args: release --clean
+          args: release --clean --release-notes ${{ runner.temp }}/notas.md
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

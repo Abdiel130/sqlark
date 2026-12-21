@@ -32,6 +32,9 @@ type SecretStore interface {
 type Options struct {
 	// Timeout para conectar; cero usa driver.DefaultTimeout.
 	Timeout time.Duration
+	// Keepalive es cada cuánto se verifica el servidor de un túnel SSH;
+	// cero usa el del túnel y negativo no verifica.
+	Keepalive time.Duration
 	// Stdin es la entrada de los password_cmd (nil: sin entrada, como en la TUI).
 	Stdin io.Reader
 	// Secrets es la bóveda local opcional para leer y guardar contraseñas.
@@ -241,6 +244,14 @@ func NewManager(o Options) *Manager {
 	return &Manager{opts: o, sessions: map[string]*Session{}, pending: map[string]*call{}, secrets: map[string]string{}}
 }
 
+// SetKeepalive cambia cada cuánto se verifica el túnel SSH de las sesiones
+// que se abran desde ahora (cero: el del túnel; negativo: no se verifica).
+func (m *Manager) SetKeepalive(d time.Duration) {
+	m.mu.Lock()
+	m.opts.Keepalive = d
+	m.mu.Unlock()
+}
+
 // Open devuelve la sesión de t: la que ya está abierta (si sigue viva) o una
 // nueva. Si la conexión se había caído, la vuelve a abrir.
 func (m *Manager) Open(ctx context.Context, t *Target) (*Session, error) {
@@ -313,8 +324,11 @@ func (m *Manager) Open(ctx context.Context, t *Target) (*Session, error) {
 }
 
 func (m *Manager) open(ctx context.Context, t *Target) (*Session, error) {
+	m.mu.Lock()
+	o := m.opts
+	m.mu.Unlock()
 	start := time.Now()
-	conn, err := Open(ctx, t, m.opts)
+	conn, err := Open(ctx, t, o)
 	if err != nil {
 		return nil, err
 	}

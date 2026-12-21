@@ -24,9 +24,15 @@ func TestDrivers(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("código %d", code)
 	}
-	for _, want := range []string{"MySQL / MariaDB", "SQLite", "PostgreSQL", "estable", "planeado"} {
+	for _, want := range []string{"MySQL / MariaDB", "SQLite", "estable"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("falta %q en:\n%s", want, out)
+		}
+	}
+	// Los motores planeados quedan fuera del binario hasta después de la 1.0.
+	for _, no := range []string{"PostgreSQL", "SQL Server", "planeado"} {
+		if strings.Contains(out, no) {
+			t.Errorf("sobra %q en:\n%s", no, out)
 		}
 	}
 }
@@ -44,8 +50,8 @@ func TestPingAndLsSQLite(t *testing.T) {
 
 func TestPingErrors(t *testing.T) {
 	_, errOut, code := run(t, "ping", "postgres://u@h/db")
-	if code == 0 || !strings.Contains(errOut, "aún no implementado") {
-		t.Errorf("motor planeado: %d %q", code, errOut)
+	if code == 0 || !strings.Contains(errOut, "motor desconocido") {
+		t.Errorf("motor fuera del binario: %d %q", code, errOut)
 	}
 	_, errOut, code = run(t, "ping", filepath.Join(t.TempDir(), "no.db"))
 	if code == 0 || !strings.Contains(errOut, "--create") {

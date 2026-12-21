@@ -11,6 +11,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/Abdiel130/sqlark/internal/config"
 	"github.com/Abdiel130/sqlark/internal/data"
 	"github.com/Abdiel130/sqlark/internal/data/sqltext"
 	"github.com/Abdiel130/sqlark/internal/driver"
@@ -40,6 +41,12 @@ type console struct {
 	since   time.Time
 	gen     int
 
+	// histPos es la entrada del historial que se ve con alt+↑↓ (-1: el
+	// borrador); histDraft es lo que se escribía antes de recorrerlo.
+	histPos   int
+	histDraft string
+	histList  []config.QueryEntry
+
 	// Colores y sentencias del texto, recalculados solo si cambia.
 	src    string
 	colors [][]theme.RGB
@@ -66,15 +73,10 @@ type consoleMsg struct {
 	failed int
 	// script: era un guion (varias sentencias en una transacción).
 	script bool
-	err    error
+	// stmts son las sentencias del guion (para el historial).
+	stmts []data.Statement
+	err   error
 }
-
-const (
-	// scriptRows son las filas que se guardan de cada consulta de un guion.
-	scriptRows = 1000
-	// previewTimeout es lo más que espera la vista previa.
-	previewTimeout = 60 * time.Second
-)
 
 // runner devuelve quién ejecuta SQL (nil si la fuente no puede).
 func (m *Model) runner() SQLRunner {
@@ -98,7 +100,7 @@ func (m *Model) toggleConsole() tea.Cmd {
 		return nil
 	}
 	if m.console == nil {
-		m.console = &console{ta: newTextArea(""), cur: -1}
+		m.console = &console{ta: newTextArea(""), cur: -1, histPos: -1}
 		if m.table != "" {
 			m.console.ta.set("SELECT * FROM " + m.o.Source.Ident(m.table))
 			m.console.ta.col = len(m.console.ta.lines[0])
@@ -355,7 +357,7 @@ func (m *Model) consoleLines(r rect) []string {
 	case o == nil:
 		res = m.centered(cg.res, []string{
 			t.Muted.Render("Los resultados aparecen aquí"), "",
-			t.Hints("ctrl+r", "ejecutar", "f5", "todo", "ctrl+p", "vista previa"),
+			m.hints("@consola.run", "ejecutar", "@consola.run_all", "todo", "@consola.preview", "vista previa"),
 			t.Hints("ctrl+espacio", "sugerencias", "tab", "completar"),
 		})
 	case o.sheet != nil:
@@ -498,15 +500,10 @@ func (m *Model) consoleKey(k tea.KeyPressMsg) tea.Cmd {
 			return cmd
 		}
 	}
+	if a, ok := m.keys().Find(m.panel(), key); ok {
+		return m.do(a)
+	}
 	switch key {
-	case "ctrl+e":
-		return m.toggleConsole()
-	case "ctrl+r", "ctrl+enter", "alt+enter":
-		return m.runConsole(false, false)
-	case "f5", "alt+r":
-		return m.runConsole(true, false)
-	case "ctrl+p":
-		return m.runConsole(false, true)
 	case "shift+tab":
 		return m.setFocus(focusTables)
 	case "esc":
@@ -524,30 +521,6 @@ func (m *Model) consoleKey(k tea.KeyPressMsg) tea.Cmd {
 		return nil
 	}
 	if c.onResults {
-		switch key {
-		case "?":
-			m.modal = helpModal{}
-			return nil
-		case "tab", "i", "e":
-			c.onResults = false
-			return nil
-		case "[":
-			c.cur = max(c.cur-1, 0)
-			return nil
-		case "]":
-			c.cur = min(c.cur+1, len(c.out)-1)
-			return nil
-		case "E":
-			o := c.output()
-			if o == nil || !o.stmt.Rows || o.stmt.Writes() {
-				m.notify("Se exporta el resultado de una consulta de lectura", toastInfo)
-				return nil
-			}
-			if o.sheet != nil {
-				return m.exportSheet(o.sheet.v, o.stmt.Text)
-			}
-			return m.startExport("", o.stmt.Text)
-		}
 		if o := c.output(); o != nil && o.sheet != nil {
 			cg := consoleLayout(m.geom().main)
 			cmd, _ := m.sheetKey(o.sheet, key, max(cg.res.h-3, 1))
@@ -555,6 +528,7 @@ func (m *Model) consoleKey(k tea.KeyPressMsg) tea.Cmd {
 		}
 		return nil
 	}
+	c.histPos = -1 // escribir suelta el recorrido del historial
 	if key == "tab" {
 		c.ta.insert(jsonIndent)
 		return nil
@@ -567,6 +541,52 @@ func (m *Model) consoleKey(k tea.KeyPressMsg) tea.Cmd {
 	before := c.ta.value()
 	c.ta.key(k, cg.editor.h)
 	return m.consoleTyped(k, before)
+}
+
+// consoleAction es una acción del editor de la consola.
+func (m *Model) consoleAction(id string) tea.Cmd {
+	c := m.console
+	if c == nil {
+		return nil
+	}
+	c.onResults = false
+	switch id {
+	case "run":
+		return m.runConsole(false, false)
+	case "run_all":
+		return m.runConsole(true, false)
+	case "preview":
+		return m.runConsole(false, true)
+	case "history_prev":
+		m.historyStep(1)
+	case "history_next":
+		m.historyStep(-1)
+	}
+	return nil
+}
+
+// resultsAction es una acción de los resultados de la consola.
+func (m *Model) resultsAction(id string) tea.Cmd {
+	c := m.console
+	switch id {
+	case "editor":
+		c.onResults = false
+	case "prev":
+		c.cur = max(c.cur-1, 0)
+	case "next":
+		c.cur = min(c.cur+1, len(c.out)-1)
+	case "export":
+		o := c.output()
+		if o == nil || !o.stmt.Rows || o.stmt.Writes() {
+			m.notify("Se exporta el resultado de una consulta de lectura", toastInfo)
+			return nil
+		}
+		if o.sheet != nil {
+			return m.exportSheet(o.sheet.v, o.stmt.Text)
+		}
+		return m.startExport("", o.stmt.Text)
+	}
+	return nil
 }
 
 // leadingSpace es la sangría de la línea, para conservarla al partirla.
@@ -648,6 +668,7 @@ func (m *Model) execConsole(stmts []data.Statement, expected map[int]int64) tea.
 	r := m.runner()
 	ctx, gen := m.begin("ejecutando", 0)
 	cancel := m.console.cancel
+	scriptRows := m.st().Data.ScriptRows
 	exp := func(i int) int64 {
 		if n, ok := expected[i]; ok {
 			return n
@@ -681,7 +702,7 @@ func (m *Model) execConsole(stmts []data.Statement, expected map[int]int64) tea.
 	return func() tea.Msg {
 		defer cancel()
 		results, err := r.RunAll(ctx, stmts, scriptRows)
-		msg := consoleMsg{gen: gen, failed: -1, script: true, err: err}
+		msg := consoleMsg{gen: gen, failed: -1, script: true, err: err, stmts: stmts}
 		for i, res := range results {
 			o := &consoleOut{stmt: res.Stmt, affected: res.Affected, lastID: res.LastInsertID, elapsed: res.Elapsed, expected: exp(i)}
 			if res.Columns != nil {
@@ -727,9 +748,11 @@ func (m *Model) onConsole(msg consoleMsg) tea.Cmd {
 	if o := c.output(); o != nil && o.sheet != nil {
 		c.onResults = false
 	}
+	canceled := errors.Is(msg.err, driver.ErrCanceled) || errors.Is(msg.err, context.Canceled)
+	m.recordQueries(msg, canceled)
 	var cmds []tea.Cmd
 	switch {
-	case errors.Is(msg.err, driver.ErrCanceled) || errors.Is(msg.err, context.Canceled):
+	case canceled:
 		m.notify("Cancelado: no se guardó nada", toastWarn)
 	case msg.failed >= 0 && msg.script:
 		m.notify("Falló la sentencia "+itoa(msg.failed+1)+": se deshizo todo el guion", toastErr)

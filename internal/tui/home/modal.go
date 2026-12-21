@@ -852,44 +852,48 @@ func (helpModal) update(_ *Model, k tea.KeyPressMsg) (bool, tea.Cmd) {
 func (helpModal) view(m *Model) (string, []string, int) {
 	t := m.th
 	sec := func(s string) string { return t.Section.Render(s) }
-	row := func(k, d string) string { return t.Key.Render(fx.PadRight(k, 10)) + t.Muted.Render(d) }
+	// «@ámbito.acción» es la tecla en uso de esa acción (se pueden cambiar).
+	row := func(k, d string) string { return t.Key.Render(fx.PadRight(m.o.Keys.Expand(k), 10)) + t.Muted.Render(d) }
 	left := []string{
 		sec("MOVERSE"),
 		row("↑↓ jk", "subir y bajar"),
 		row("→ l", "abrir / entrar"),
 		row("← h", "cerrar / ir al padre"),
 		row("inicio fin", "primera / última"),
-		row("/", "buscar (letras en orden)"),
+		row("@conexiones.search", "buscar (letras en orden)"),
 		row("esc", "limpiar la búsqueda"),
 		"",
 		sec("CONEXIÓN"),
 		row(theme.GlyphEnter, "conectar / abrir"),
-		row("x", "desconectar"),
-		row("r", "recargar bases y tablas"),
+		row("@conexiones.disconnect", "desconectar"),
+		row("@conexiones.reload", "recargar bases y tablas"),
 		"",
 		sec("BASES Y TABLAS"),
-		row("c", "crear (base o tabla)"),
-		row("C", "crear base"),
-		row("e", "editar la base o tabla"),
-		row("d", "eliminar la base o tabla"),
+		row("@conexiones.create_here", "crear (base o tabla)"),
+		row("@conexiones.create_database", "crear base"),
+		row("@conexiones.edit", "editar la base o tabla"),
+		row("@conexiones.delete", "eliminar la base o tabla"),
 		"",
 		sec("IMPORTAR Y EXPORTAR"),
-		row("i", "correr un .sql (conexión: en la raíz; tabla: cargar un CSV)"),
-		row("E", "exportar la base o tabla"),
+		row("@conexiones.import", "correr un .sql (conexión: en la raíz; tabla: cargar un CSV)"),
+		row("@conexiones.export", "exportar la base o tabla"),
 	}
 	right := []string{
 		sec("ORGANIZAR"),
-		row("a", "agregar…"),
-		row("p", "carpeta de proyectos"),
-		row("n", "conexión manual"),
-		row("g", "grupo nuevo"),
-		row("e", "editar la conexión"),
-		row("m", "mover a grupo"),
-		row("r", "revisar carpeta de nuevo"),
-		row("d", "quitar de sqlark"),
+		row("@conexiones.add", "agregar…"),
+		row("@conexiones.scan", "carpeta de proyectos"),
+		row("@conexiones.new_connection", "conexión manual"),
+		row("@conexiones.new_group", "grupo nuevo"),
+		row("@conexiones.edit", "editar la conexión"),
+		row("@conexiones.move", "mover a grupo"),
+		row("@conexiones.reload", "revisar carpeta de nuevo"),
+		row("@conexiones.delete", "quitar de sqlark"),
 		"",
 		sec("BÓVEDA"),
-		row("L", "bloquear / abrir bóveda"),
+		row("@conexiones.lock_vault", "bloquear / abrir bóveda"),
+		"",
+		sec("SQLARK"),
+		row("@global.palette", "paleta: comandos, ajustes, atajos"),
 	}
 	var body []string
 	for i := range max(len(left), len(right)) {
@@ -902,7 +906,7 @@ func (helpModal) view(m *Model) (string, []string, int) {
 		}
 		body = append(body, fx.PadRight(l, 36)+r)
 	}
-	body = append(body, "", row("?", "esta ayuda")+"      "+row("q", "salir"))
+	body = append(body, "", row("@conexiones.help", "esta ayuda")+"      "+row("@conexiones.quit", "salir"))
 	return "Atajos", body, 78
 }
 

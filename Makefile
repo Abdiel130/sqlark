@@ -17,7 +17,7 @@ export SQLARK_TEST_MYSQL_DSN   ?= mysql://root:sqlark@127.0.0.1:13306/sqlark
 export SQLARK_TEST_MARIADB_DSN ?= mariadb://root:sqlark@127.0.0.1:13307/sqlark
 
 .DEFAULT_GOAL := help
-.PHONY: help build run check test test-integration cover lint fmt vet tidy install uninstall snapshot db-up db-down clean
+.PHONY: help build run check test test-integration cover bench lint fmt vet tidy install uninstall snapshot db-up db-down clean
 
 help: ## Muestra esta ayuda
 	@grep -hE '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  \033[36m%-18s\033[0m %s\n",$$1,$$2}'
@@ -36,6 +36,9 @@ test-integration: ## Pruebas contra MySQL y MariaDB reales (requiere `make db-up
 
 cover: ## Cobertura de pruebas
 	go test -coverprofile=coverage.out ./... && go tool cover -func=coverage.out | tail -1
+
+bench: ## Metas de rendimiento (arranque y tabla de 1M filas, en SQLite temporal)
+	go test -run '^$$' -bench . -benchmem ./internal/tui/ ./internal/data/
 
 check: ## Mismas validaciones que el CI del PR (scripts/check.sh)
 	./scripts/check.sh

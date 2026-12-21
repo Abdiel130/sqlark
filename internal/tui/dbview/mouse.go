@@ -60,7 +60,10 @@ func (m *Model) mouse(msg tea.MouseMsg) tea.Cmd {
 	case tea.MouseMotionMsg:
 		return m.dragTo(g, mo)
 	case tea.MouseReleaseMsg:
-		if m.drag.kind == dragResize || m.drag.kind == dragTable {
+		if m.drag.kind == dragResize {
+			m.saveSettings()
+		}
+		if m.drag.kind == dragTable {
 			m.savePrefs()
 		}
 		m.drag = drag{}
@@ -364,7 +367,7 @@ func (m *Model) wheel(g geom, mo tea.Mouse) tea.Cmd {
 func (m *Model) dragTo(g geom, mo tea.Mouse) tea.Cmd {
 	switch m.drag.kind {
 	case dragResize:
-		m.prefs.SidebarWidth = min(max(mo.X-2, 18), m.w/2)
+		m.st().Appearance.SidebarWidth = min(max(mo.X-2, 18), m.w/2)
 	case dragTable:
 		i := m.side.off + (mo.Y - g.side.y - 3)
 		m.moveTableTo(m.drag.table, i)

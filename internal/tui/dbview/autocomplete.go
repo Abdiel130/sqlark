@@ -111,10 +111,11 @@ func catalogSchema(s *Schema) *complete.Schema {
 // una, aunque se pidan mientras llega).
 func (m *Model) describe(names []string) tea.Cmd {
 	src := m.o.Source
+	timeout := m.queryTimeout()
 	var cmds []tea.Cmd
 	for _, name := range m.ac().cat.Claim(names) {
 		cmds = append(cmds, func() tea.Msg {
-			ctx, cancel := context.WithTimeout(context.Background(), queryTimeout)
+			ctx, cancel := context.WithTimeout(context.Background(), timeout)
 			defer cancel()
 			s, err := src.Describe(ctx, name)
 			return describedMsg{table: name, schema: s, err: err}

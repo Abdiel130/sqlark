@@ -26,6 +26,8 @@ import (
 	"github.com/Abdiel130/sqlark/internal/schema"
 	"github.com/Abdiel130/sqlark/internal/theme"
 	"github.com/Abdiel130/sqlark/internal/tui/ddlform"
+	"github.com/Abdiel130/sqlark/internal/tui/fx"
+	"github.com/Abdiel130/sqlark/internal/tui/keys"
 	"github.com/Abdiel130/sqlark/internal/tui/transferform"
 )
 
@@ -42,8 +44,6 @@ const (
 	skelDelay    = 70 * time.Millisecond // el esqueleto de carga no aparece si la respuesta es rápida
 	doubleClick  = 400 * time.Millisecond
 	recFade      = 150 * time.Millisecond // al cambiar de fila en la vista de registro
-	queryTimeout = 15 * time.Second
-	defaultLimit = 200
 )
 
 // Options configura la vista.
@@ -68,6 +68,16 @@ type Options struct {
 	// Transfer es la base de lo que se pide al exportar (conexión, motor y
 	// modo); nil: no se ofrece, como en la demostración.
 	Transfer *transferform.Request
+	// Settings son los ajustes de sqlark (compartidos con quien orquesta:
+	// los cambios de la paleta se ven aquí). nil: los de omisión.
+	Settings *config.Settings
+	// SaveSettings guarda los ajustes que cambian aquí (el ancho del panel
+	// al arrastrarlo). nil: no se guardan.
+	SaveSettings func(*config.Settings) error
+	// Keys son los atajos (nil: los predeterminados).
+	Keys *keys.Map
+	// Queries es el historial de consultas de la consola (nil: en memoria).
+	Queries config.QueryLog
 }
 
 type focus int
@@ -188,6 +198,15 @@ func New(th theme.Theme, o Options) *Model {
 	if p == nil {
 		p = &config.Prefs{}
 	}
+	if o.Settings == nil {
+		o.Settings = config.DefaultSettings()
+	}
+	if o.Keys == nil {
+		o.Keys = keys.Default()
+	}
+	if o.Queries == nil {
+		o.Queries = config.NewMemoryQueryLog()
+	}
 	key := o.Conn + "/" + o.Database
 	m := &Model{
 		th: th, now: time.Now(), o: o, prefs: p, pkey: key, base: p.Base(key),
@@ -197,6 +216,26 @@ func New(th theme.Theme, o Options) *Model {
 	m.workTab = m.tabs[0]
 	m.side.cascadeAt = m.now
 	return m
+}
+
+// st son los ajustes en uso.
+func (m *Model) st() *config.Settings { return m.o.Settings }
+
+// queryTimeout es lo más que se espera una lectura o un guardado.
+func (m *Model) queryTimeout() time.Duration { return m.st().Data.QueryTimeout.D() }
+
+// pageRows son las filas que se leen por página.
+func (m *Model) pageRows() int { return m.st().Data.PageRows }
+
+// ApplySettings aplica los ajustes que cambiaron en la paleta (el puntero es
+// el mismo; aquí se rehace lo que depende de ellos).
+func (m *Model) ApplySettings() tea.Cmd {
+	m.o.Queries.SetLimit(m.st().History.Limit)
+	m.clamp()
+	if m.polling {
+		return m.schedulePoll()
+	}
+	return nil
 }
 
 // Init pide la lista de tablas.
@@ -222,13 +261,13 @@ func (m *Model) Animating() bool {
 	switch {
 	case m.toast.text != "" && m.now.Sub(m.toast.at) < m.toast.dur():
 		return true
-	case m.now.Sub(m.tabAt) < tabDur:
+	case m.now.Sub(m.tabAt) < fx.Dur(tabDur):
 		return true
 	case m.loadingT:
 		return true
-	case m.now.Sub(m.side.cascadeAt) < cascadeStep*time.Duration(len(m.side.rows)+8)+fadeDur:
+	case m.now.Sub(m.side.cascadeAt) < fx.Dur(cascadeStep)*time.Duration(len(m.side.rows)+8)+fx.Dur(fadeDur):
 		return true
-	case m.side.glow != "" && m.now.Sub(m.side.glowAt) < glowDur:
+	case m.side.glow != "" && m.now.Sub(m.side.glowAt) < fx.Dur(glowDur):
 		return true
 	case m.tabsGlowing():
 		return true
@@ -242,7 +281,7 @@ func (m *Model) Animating() bool {
 	if c := m.console; m.consoleOn && c != nil && (c.running || c.output() != nil && c.output().sheet != nil && c.output().sheet.loading) {
 		return true
 	}
-	if v := m.view(); v != nil && (v.loading || v.schema == nil && v.schemaErr == nil || v.applying || m.now.Sub(v.recAt) < recFade) {
+	if v := m.view(); v != nil && (v.loading || v.schema == nil && v.schemaErr == nil || v.applying || m.now.Sub(v.recAt) < fx.Dur(recFade)) {
 		return true
 	}
 	return false
@@ -255,6 +294,17 @@ func (m *Model) notify(text string, kind toastKind) {
 func (m *Model) savePrefs() {
 	if err := m.o.Prefs.SavePrefs(m.prefs); err != nil {
 		m.notify("No se pudieron guardar tus preferencias: "+err.Error(), toastWarn)
+	}
+}
+
+// saveSettings guarda los ajustes que cambian en la vista (el ancho del
+// panel).
+func (m *Model) saveSettings() {
+	if m.o.SaveSettings == nil {
+		return
+	}
+	if err := m.o.SaveSettings(m.st()); err != nil {
+		m.notify("No se pudieron guardar tus ajustes: "+err.Error(), toastWarn)
 	}
 }
 
@@ -279,7 +329,7 @@ func (m *Model) viewOf(name string) *tableView {
 // sin guardar con las demás pestañas de esa tabla y reutiliza la estructura
 // si alguna ya la leyó.
 func (m *Model) newView(name string) *tableView {
-	v := newTableView(name)
+	v := newTableView(name, m.pageRows())
 	v.pend = m.pendOf(name)
 	for _, t := range m.tabs {
 		if o := t.views[name]; o != nil && o.schema != nil {
@@ -346,8 +396,9 @@ func (m *Model) loadTables() tea.Cmd {
 	m.console.release()
 	src := m.o.Source
 	m.loadingT = true
+	timeout := m.queryTimeout()
 	return func() tea.Msg {
-		ctx, cancel := context.WithTimeout(context.Background(), queryTimeout)
+		ctx, cancel := context.WithTimeout(context.Background(), timeout)
 		defer cancel()
 		list, err := src.Tables(ctx)
 		return tablesMsg{list: list, err: err}
@@ -394,8 +445,9 @@ func (m *Model) query(v *tableView, more bool) tea.Cmd {
 	}
 	needSchema := v.schema == nil || v.describe
 	v.describe = false
+	timeout := m.queryTimeout()
 	return func() tea.Msg {
-		ctx, cancel := context.WithTimeout(context.Background(), queryTimeout)
+		ctx, cancel := context.WithTimeout(context.Background(), timeout)
 		defer cancel()
 		msg := loadedMsg{v: v, gen: gen, more: more, only: !needSchema, quiet: quiet}
 		if needSchema {
@@ -687,7 +739,7 @@ func (m *Model) setTab(t tab) {
 	}
 	g := m.geom()
 	x, w := m.tabSlot(g, m.tab)
-	if m.now.Sub(m.tabAt) < tabDur {
+	if m.now.Sub(m.tabAt) < fx.Dur(tabDur) {
 		x, w = m.underline(g)
 	}
 	m.tabX0 = [2]int{x, w}
@@ -709,6 +761,38 @@ func (m *Model) leave() {
 		return
 	}
 	m.askSpace()
+}
+
+// quitNow sale de la base sin preguntar por el espacio de trabajo: lo
+// guarda o lo olvida según el ajuste exit.quit_space. Solo pregunta si hay
+// cambios sin guardar.
+func (m *Model) quitNow() tea.Cmd {
+	if n, tables := m.pendingCount(); n > 0 {
+		m.edit = nil
+		m.modal = &leaveConfirm{changes: n, tables: tables, quit: true}
+		return nil
+	}
+	m.closeSpace()
+	return nil
+}
+
+// closeSpace cierra la base guardando o no el espacio según el ajuste.
+func (m *Model) closeSpace() {
+	m.modal, m.edit = nil, nil
+	if m.consoleOn && m.console != nil && m.console.cancel != nil && m.console.running {
+		m.console.cancel()
+	}
+	keep := false
+	for _, t := range m.tabs {
+		keep = keep || t.table != ""
+	}
+	if keep && m.st().Exit.QuitSpace == config.QuitSaveSpace {
+		m.base.Space = m.snapshot()
+		m.savePrefs()
+	} else {
+		m.forgetSpace()
+	}
+	m.closed = true
 }
 
 // pendingCount cuenta los cambios sin guardar de todas las tablas.
@@ -749,6 +833,13 @@ func (m *Model) back() tea.Cmd {
 // --- Teclado -----------------------------------------------------------------
 
 func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
+	// Salir sin preguntar vale aunque haya algo abierto, salvo el aviso de
+	// cambios sin guardar (que es lo único que sí pregunta).
+	if m.keys().Is(keys.Global, keys.Quit, k.String()) {
+		if _, asking := m.modal.(*leaveConfirm); !asking {
+			return m.quitNow()
+		}
+	}
 	if m.edit != nil {
 		return m.edit.key(m, k)
 	}
@@ -779,35 +870,111 @@ func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 			return m.setFocus(focusMain)
 		}
 		return m.setFocus(focusTables)
-	case "?":
-		m.modal = helpModal{}
-		return nil
-	case "ctrl+e":
-		return m.toggleConsole()
-	case "ctrl+s":
-		return m.review()
-	case "f5":
-		return m.refreshAll()
-	case "1", "2", "3", "4", "5", "6":
-		m.setTab(tab(s[0] - '1'))
-		return nil
-	case "[":
-		m.setTab((m.tab + tabCount - 1) % tabCount)
-		return nil
-	case "]":
-		m.setTab((m.tab + 1) % tabCount)
-		return nil
-	case "q":
-		m.leave()
-		return nil
 	}
-	if m.focus == focusTables {
+	panel := m.panel()
+	if a, ok := m.keys().Find(panel, s); ok {
+		return m.do(a)
+	}
+	switch panel {
+	case keys.Tables:
 		return m.sideKey(k)
-	}
-	if m.tab == tabData {
+	case keys.Data:
 		return m.gridKey(k)
 	}
 	return m.listKey(k)
+}
+
+// keys son los atajos en uso.
+func (m *Model) keys() *keys.Map { return m.o.Keys }
+
+// panel es el panel con el foco, para saber qué atajos valen.
+func (m *Model) panel() keys.Scope {
+	switch {
+	case m.consoleOn && m.focus == focusMain && m.console.onResults:
+		return keys.Results
+	case m.consoleOn && m.focus == focusMain:
+		return keys.Console
+	case m.focus == focusTables:
+		return keys.Tables
+	case m.tab == tabData:
+		return keys.Data
+	}
+	return keys.Structure
+}
+
+// Commands son los ámbitos cuyas acciones ofrece la paleta en este momento
+// (nil: hay una ventana o una edición abierta y no se ofrece ninguna).
+func (m *Model) Commands() keys.Scope {
+	if m.edit != nil || m.modal != nil || m.focus == focusBar || m.side.searching {
+		return ""
+	}
+	return m.panel()
+}
+
+// Run hace una acción pedida desde la paleta.
+func (m *Model) Run(a keys.Action) tea.Cmd {
+	if m.Commands() == "" {
+		return nil
+	}
+	return m.do(a)
+}
+
+// do hace una acción con atajo.
+func (m *Model) do(a keys.Action) tea.Cmd {
+	switch a.Scope {
+	case keys.Global:
+		if a.ID == keys.Quit {
+			return m.quitNow()
+		}
+	case keys.DB:
+		return m.dbAction(a.ID)
+	case keys.Tables:
+		return m.tablesAction(a.ID)
+	case keys.Data:
+		return m.dataAction(a.ID)
+	case keys.Structure:
+		return m.structureAction(a.ID)
+	case keys.Console:
+		return m.consoleAction(a.ID)
+	case keys.Results:
+		return m.resultsAction(a.ID)
+	}
+	return nil
+}
+
+// dbAction es una acción de la vista de base (cualquier panel).
+func (m *Model) dbAction(id string) tea.Cmd {
+	switch id {
+	case "help":
+		m.modal = helpModal{}
+	case "console":
+		return m.toggleConsole()
+	case "history":
+		return m.openHistory()
+	case "save":
+		return m.review()
+	case "refresh_all":
+		return m.refreshAll()
+	case "leave":
+		m.leave()
+	case "tab_data", "tab_columns", "tab_indexes", "tab_relations", "tab_ddl", "tab_info":
+		i := map[string]tab{"tab_data": tabData, "tab_columns": tabColumns, "tab_indexes": tabIndexes,
+			"tab_relations": tabRelations, "tab_ddl": tabDDL, "tab_info": tabInfo}[id]
+		m.setTab(i)
+	case "tab_prev":
+		m.setTab((m.tab + tabCount - 1) % tabCount)
+	case "tab_next":
+		m.setTab((m.tab + 1) % tabCount)
+	case "new_tab":
+		return m.newEmptyTab()
+	case "close_tab":
+		return m.closeTab(m.tabIndex(m.id))
+	case "next_tab":
+		return m.cycleTab(1)
+	case "prev_tab":
+		return m.cycleTab(-1)
+	}
+	return nil
 }
 
 func (m *Model) paste(s string) tea.Cmd {

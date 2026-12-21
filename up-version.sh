@@ -15,10 +15,12 @@
 #   - Solo Fixed/Security                         → patch (1.5.1)
 #   - La actual es pre-release (1.6.0-rc.1)       → su versión final (1.6.0)
 #
-# Archivo actualizado:
+# Archivos actualizados:
 #   - CHANGELOG.md   primera línea "# version=X.Y.Z" (única fuente de la versión
 #                    general, ver docs/versiones.md) y versiona lo escrito en
 #                    [Unreleased]. Las versiones de cada motor no se tocan.
+#   - README.md      la versión del aviso de estado, entre
+#                    <!-- version --> y <!-- /version -->.
 #
 # Las versiones 0.x se etiquetan y se prueban, pero el workflow de release no
 # las publica: los releases se publican a partir de la 1.0.
@@ -43,6 +45,7 @@ NAME = "sqlark"
 CURRENT = ("CHANGELOG.md", r"\A# version=(\S+)")
 TARGETS = [
     ("CHANGELOG.md", r"\A(# version=)\S+()", 1),
+    ("README.md", r"(<!-- version -->)[^<]+(<!-- /version -->)", 1),
 ]
 EOF
 

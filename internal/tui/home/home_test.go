@@ -17,6 +17,7 @@ import (
 	"github.com/Abdiel130/sqlark/internal/config"
 	_ "github.com/Abdiel130/sqlark/internal/drivers/all"
 	"github.com/Abdiel130/sqlark/internal/theme"
+	"github.com/Abdiel130/sqlark/internal/tui/keys"
 	"github.com/Abdiel130/sqlark/internal/vault"
 )
 
@@ -738,5 +739,15 @@ func TestDetalleRenombrarYQuitarEnBoveda(t *testing.T) {
 	press(m, "d", "enter")
 	if _, ok := v.GetDB("mi-db-2"); ok {
 		t.Error("al quitar la conexión debe borrarse su secreto de la bóveda")
+	}
+}
+
+func TestPieSigueLosAtajosDelUsuario(t *testing.T) {
+	m := newDemo(t, 160, 40)
+	if err := m.o.Keys.Replace(keys.Home, keys.Quit, "y"); err != nil {
+		t.Fatal(err)
+	}
+	if s := screen(m); !strings.Contains(s, "y salir") || strings.Contains(s, "q salir") {
+		t.Errorf("el pie muestra la tecla nueva de salir:\n%s", s)
 	}
 }

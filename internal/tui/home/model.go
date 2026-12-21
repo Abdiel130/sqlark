@@ -21,6 +21,7 @@ import (
 	"github.com/Abdiel130/sqlark/internal/theme"
 	"github.com/Abdiel130/sqlark/internal/tui/ddlform"
 	"github.com/Abdiel130/sqlark/internal/tui/fx"
+	"github.com/Abdiel130/sqlark/internal/tui/keys"
 	"github.com/Abdiel130/sqlark/internal/tui/transferform"
 	"github.com/Abdiel130/sqlark/internal/vault"
 )
@@ -66,12 +67,18 @@ type Options struct {
 	Vault *vault.Vault
 	// Sessions abre y guarda las conexiones vivas. nil crea uno propio.
 	Sessions *session.Manager
-	// Timeout para conectar y listar; cero usa DefaultTimeout.
+	// Timeout para conectar y listar; cero usa el de los ajustes (o
+	// DefaultTimeout). Si se da, manda sobre los ajustes (--timeout).
 	Timeout time.Duration
+	// Settings son los ajustes de sqlark (nil: los de omisión).
+	Settings *config.Settings
+	// Keys son los atajos de teclado (nil: los de omisión).
+	Keys *keys.Map
 }
 
 // Model es el estado de la pantalla principal.
 type Model struct {
+	o       Options
 	th      theme.Theme
 	version string
 	w, h    int
@@ -120,17 +127,56 @@ func New(th theme.Theme, version string, o Options) *Model {
 		}
 		o.Sessions = session.NewManager(session.Options{Secrets: secrets})
 	}
-	if o.Timeout <= 0 {
-		o.Timeout = DefaultTimeout
+	if o.Settings == nil {
+		o.Settings = config.DefaultSettings()
 	}
-	m := &Model{
+	if o.Keys == nil {
+		o.Keys = keys.Default()
+	}
+	m := &Model{o: o,
 		th: th, version: version, now: time.Now(),
-		store: o.Store, vault: o.Vault, mgr: o.Sessions, timeout: o.Timeout,
+		store: o.Store, vault: o.Vault, mgr: o.Sessions,
 		open: map[string]bool{}, added: map[string]time.Time{}, conns: map[string]*connState{},
 		openAfter: map[string]bool{},
 	}
+	m.ApplySettings()
 	m.reload()
 	return m
+}
+
+// ApplySettings toma los ajustes que cambiaron: el tiempo para conectar
+// (salvo que se haya fijado al abrir) y la verificación del túnel SSH.
+func (m *Model) ApplySettings() {
+	st := m.o.Settings
+	m.timeout = m.o.Timeout
+	if m.timeout <= 0 {
+		m.timeout = st.Connection.ConnectTimeout.D()
+	}
+	if m.timeout <= 0 {
+		m.timeout = DefaultTimeout
+	}
+	ka := st.Connection.SSHKeepalive.D()
+	if ka == 0 {
+		ka = -1 // apagado: no se verifica
+	}
+	m.mgr.SetKeepalive(ka)
+}
+
+// Commands es el ámbito de atajos que ofrece la paleta ahora ("" si hay una
+// ventana abierta o se está buscando).
+func (m *Model) Commands() keys.Scope {
+	if m.modal != nil || m.searching {
+		return ""
+	}
+	return keys.Home
+}
+
+// Run hace una acción pedida desde la paleta.
+func (m *Model) Run(a keys.Action) tea.Cmd {
+	if m.Commands() == "" {
+		return nil
+	}
+	return m.do(a)
 }
 
 // reload vuelve a leer connections.toml y el historial de uso.
@@ -233,6 +279,9 @@ func (m *Model) TakeLock() bool {
 // ClearSecrets borra las contraseñas retenidas solo en memoria.
 func (m *Model) ClearSecrets() { m.mgr.ClearSecrets() }
 
+// Warn muestra un aviso (un ajuste o atajo que no se pudo leer).
+func (m *Model) Warn(text string) { m.notify(text, toastWarn) }
+
 // NotifyUnlocked muestra un aviso tras volver a abrir la bóveda.
 func (m *Model) NotifyUnlocked() { m.notify("Bóveda desbloqueada", toastOK) }
 
@@ -260,7 +309,7 @@ func (m *Model) Animating() bool {
 		}
 	}
 	for _, r := range m.rows {
-		if r.kind == rowNode && !r.node.Added.IsZero() && m.now.Sub(r.node.Added) < glowDur {
+		if r.kind == rowNode && !r.node.Added.IsZero() && m.now.Sub(r.node.Added) < fx.Dur(glowDur) {
 			return true
 		}
 	}
@@ -368,7 +417,7 @@ func (m *Model) glowLevel(n *Node) float64 {
 	if n.Added.IsZero() {
 		return 0
 	}
-	return 1 - fx.OutCubic(fx.Progress(m.now.Sub(n.Added), 0, glowDur))
+	return 1 - fx.OutCubic(fx.Progress(m.now.Sub(n.Added), 0, fx.Dur(glowDur)))
 }
 
 // Update procesa una tecla o el resultado de una tarea (conectar, listar,
@@ -437,9 +486,11 @@ func (m *Model) updateSearch(k tea.KeyPressMsg) {
 func (m *Model) updateTree(k tea.KeyPressMsg) tea.Cmd {
 	m.want = "" // quien mueve el cursor manda
 	n := m.Selected()
-	switch k.String() {
-	case "q":
-		m.quit = true
+	s := k.String()
+	if a, ok := m.o.Keys.Find(keys.Home, s); ok {
+		return m.do(a)
+	}
+	switch s {
 	case "up", "k":
 		m.step(-1)
 	case "down", "j":
@@ -467,30 +518,40 @@ func (m *Model) updateTree(k tea.KeyPressMsg) tea.Cmd {
 		return m.toggle(n)
 	case "enter":
 		return m.activate(n)
-	case "/":
-		m.searching = true
 	case "esc":
 		if m.query != "" {
 			m.query = ""
 			m.refreshKeep()
 		}
-	case "a":
+	}
+	return nil
+}
+
+// do hace una acción con atajo de la pantalla principal (tecla o paleta).
+func (m *Model) do(a keys.Action) tea.Cmd {
+	n := m.Selected()
+	switch a.ID {
+	case keys.Quit:
+		m.quit = true
+	case "search":
+		m.searching = true
+	case "add":
 		m.modal = newAddMenu()
-	case "p":
+	case "scan":
 		m.modal = newScanModal()
-	case "n":
+	case "new_connection":
 		m.modal = newConnForm(m)
-	case "g":
+	case "new_group":
 		m.modal = newGroupForm()
-	case "m":
+	case "move":
 		if n != nil && n.Kind == KindConn {
 			m.modal = newMovePicker(n)
 		}
-	case "c":
+	case "create_here":
 		return m.createHere(n)
-	case "C":
+	case "create_database":
 		return m.startDDL(n, ddlform.KindDatabase, schema.Create)
-	case "e":
+	case "edit":
 		switch {
 		case n != nil && n.Kind == KindDatabase:
 			return m.startDDL(n, ddlform.KindDatabase, schema.Edit)
@@ -501,17 +562,17 @@ func (m *Model) updateTree(k tea.KeyPressMsg) tea.Cmd {
 				m.modal = newEditForm(m, *c)
 			}
 		}
-	case "i":
+	case "import":
 		return m.startTransfer(n, transferform.Import)
-	case "E":
+	case "export":
 		return m.startTransfer(n, transferform.Export)
-	case "r":
+	case "reload":
 		return m.reloadNode(n)
-	case "x":
+	case "disconnect":
 		if n != nil {
 			m.disconnect(m.connOf(n), true)
 		}
-	case "d", "delete":
+	case "delete":
 		switch {
 		case n != nil && n.Kind == KindDatabase:
 			return m.startDDL(n, ddlform.KindDatabase, schema.Drop)
@@ -520,13 +581,13 @@ func (m *Model) updateTree(k tea.KeyPressMsg) tea.Cmd {
 		case n != nil:
 			m.modal = newRemoveConfirm(n)
 		}
-	case "L":
+	case "lock_vault":
 		if m.vault == nil {
 			m.notify("La bóveda no está activa en esta sesión", toastWarn)
 			return nil
 		}
 		m.lockReq = true
-	case "?":
+	case "help":
 		m.modal = helpModal{}
 	}
 	return nil

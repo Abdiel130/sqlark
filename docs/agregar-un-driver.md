@@ -1,7 +1,8 @@
 # Agregar un motor de base de datos
 
 Ejemplo: PostgreSQL, que hoy existe como motor *planeado* en
-`internal/drivers/postgres`.
+`internal/drivers/postgres` (fuera del binario: para que la app lo
+reconozca se importa en `internal/drivers/all`).
 
 ## 1. Anunciarlo (opcional, estado planeado)
 

@@ -39,11 +39,11 @@ binario (`engine_version.go`, `EngineVersion()`). `sqlark version` muestra todos
 | `tunnel` | `internal/tunnel` | Túneles SSH: verificación de servidores conocidos, llaves, agente y contraseña, alias de `~/.ssh/config`, reenvío del puerto local y reconexión. |
 | `vault` | `internal/vault` | Bóveda local cifrada (Argon2id + XChaCha20-Poly1305) y agente de llaves en memoria con expiración configurable. |
 | `theme` | `internal/theme` | Identidad visual: paleta, estilos, glifos y color de cada motor. MAYOR = cambio de papeles de la paleta que obliga a tocar la interfaz. |
-| `tui` | `internal/tui` | Interfaz interactiva (incluye `fx`, `vaultgate`, `splash`, `home`, `dbview`, `ddlform` y `transferform`). |
+| `tui` | `internal/tui` | Interfaz interactiva (incluye `fx`, `keys`, `palette`, `suggest`, `vaultgate`, `splash`, `home`, `dbview`, `ddlform` y `transferform`). |
 | `drivers/mysql` | `internal/drivers/mysql` | Adaptador MySQL / MariaDB. |
 | `drivers/sqlite` | `internal/drivers/sqlite` | Adaptador SQLite. |
-| `drivers/postgres` | `internal/drivers/postgres` | Adaptador PostgreSQL (planeado, `0.0.0`). |
-| `drivers/mssql` | `internal/drivers/mssql` | Adaptador SQL Server (planeado, `0.0.0`). |
+| `drivers/postgres` | `internal/drivers/postgres` | Adaptador PostgreSQL (planeado, `0.0.0`; fuera del binario). |
+| `drivers/mssql` | `internal/drivers/mssql` | Adaptador SQL Server (planeado, `0.0.0`; fuera del binario). |
 
 **Infraestructura sin versión propia** (sus cambios solo cuentan para la versión
 general): `cmd/sqlark`, `internal/buildinfo`, `internal/drivers/all`, `scripts/`,
@@ -115,11 +115,14 @@ versión y qué significa en la práctica.
 
 1. `./up-version.sh` (o `./up-version.sh X.Y.Z`): sugiere la versión según
    `[Unreleased]`, renombra esa sección a `## [X.Y.Z] - AAAA-MM-DD`, abre un
-   `## [Unreleased]` vacío y cambia la primera línea a `# version=X.Y.Z`.
+   `## [Unreleased]` vacío, cambia la primera línea a `# version=X.Y.Z` y
+   actualiza la versión del aviso de estado de `README.md`.
    `./up-version.sh --rollback` deshace la última si te equivocaste.
 2. `go test ./...`, commit (`chore(release): vX.Y.Z`) y `git tag vX.Y.Z` sobre ese commit.
 3. `git push && git push --tags`: el workflow de release verifica, compila y
-   publica el Release en GitHub con los binarios y `checksums.txt`. Las
+   publica el Release en GitHub con los binarios, los paquetes `.deb`,
+   `checksums.txt` y, como
+   descripción, la sección de la versión en `CHANGELOG.md`. Las
    versiones `0.x` solo se verifican: los releases se publican desde la 1.0.
 4. `./install.sh`: `sqlark version` muestra `X.Y.Z` sin sufijo.
 

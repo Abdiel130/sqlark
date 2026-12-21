@@ -1,0 +1,8 @@
+QueryEntry.conn string
+QueryEntry.db string (opcional)
+QueryEntry.sql string
+QueryEntry.at time.Time
+QueryEntry.took time.Duration (opcional)
+QueryEntry.rows int64 (opcional)
+QueryEntry.err string (opcional)
+QueryEntry.count int (opcional)

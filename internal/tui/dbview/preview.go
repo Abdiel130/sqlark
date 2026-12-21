@@ -104,7 +104,7 @@ const previewEager = 1000
 // que escribe.
 func (m *Model) startPreview(stmts []data.Statement) tea.Cmd {
 	r := m.runner()
-	ctx, gen := m.begin("previsualizando", previewTimeout)
+	ctx, gen := m.begin("previsualizando", m.st().Data.PreviewTimeout.D())
 	cancel := m.console.cancel
 	var writes []int
 	for i, st := range stmts {

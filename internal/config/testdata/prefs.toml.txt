@@ -1,0 +1,29 @@
+Prefs.sidebar_width int (opcional)
+Prefs.vault_ttl string (opcional)
+Prefs.bases map[string]*config.BasePrefs (opcional)
+BasePrefs.sort string (opcional)
+BasePrefs.pinned []string (opcional)
+BasePrefs.custom []string (opcional)
+BasePrefs.usage map[string]config.TableUsage (opcional)
+BasePrefs.views map[string]string (opcional)
+BasePrefs.space *config.Space (opcional)
+TableUsage.count int
+TableUsage.last time.Time
+Space.saved time.Time
+Space.active int
+Space.focus string (opcional)
+Space.history []string (opcional)
+Space.tabs []config.SpaceTab
+SpaceTab.table string (opcional)
+SpaceTab.pane string (opcional)
+SpaceTab.where string (opcional)
+SpaceTab.order string (opcional)
+SpaceTab.limit int (opcional)
+SpaceTab.row int (opcional)
+SpaceTab.row_off int (opcional)
+SpaceTab.col string (opcional)
+SpaceTab.record bool (opcional)
+SpaceTab.widths map[string]int (opcional)
+SpaceTab.selected []string (opcional)
+SpaceTab.lists map[string]int (opcional)
+SpaceTab.opener int (opcional)

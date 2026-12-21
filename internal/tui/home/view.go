@@ -288,30 +288,36 @@ func plural(n int, one, many string) string {
 // pantalla enseña a usarse sola.
 func (m *Model) footer() string {
 	t := m.th
+	hk := func(p ...string) string {
+		for i := 0; i < len(p); i += 2 {
+			p[i] = m.o.Keys.Expand(p[i])
+		}
+		return t.Hints(p...)
+	}
 	var hints string
 	switch n := m.Selected(); {
 	case m.searching:
-		hints = t.Hints("↑↓", "mover", "enter", "listo", "esc", "cancelar")
+		hints = hk("↑↓", "mover", "enter", "listo", "esc", "cancelar")
 	case m.ws.Empty():
-		hints = t.Hints("p", "carpeta de proyectos", "n", "conexión", "g", "grupo")
+		hints = hk("@conexiones.scan", "carpeta de proyectos", "@conexiones.new_connection", "conexión", "@conexiones.new_group", "grupo")
 	case n == nil:
-		hints = t.Hints("a", "agregar", "/", "buscar")
+		hints = hk("@conexiones.add", "agregar", "@conexiones.search", "buscar")
 	case n.Kind == KindConn && m.state(n.Name).status == statusConnected:
-		hints = t.Hints(theme.GlyphEnter, "abrir base", "→←", "abrir/cerrar", "c", "crear", "i", "importar", "r", "recargar", "x", "desconectar", "e", "editar")
+		hints = hk(theme.GlyphEnter, "abrir base", "→←", "abrir/cerrar", "@conexiones.create_here", "crear", "@conexiones.import", "importar", "@conexiones.reload", "recargar", "@conexiones.disconnect", "desconectar", "@conexiones.edit", "editar")
 	case n.Kind == KindConn:
-		hints = t.Hints(theme.GlyphEnter, "conectar y abrir", "→", "solo conectar", "e", "editar", "m", "mover", "d", "quitar", "a", "agregar", "/", "buscar")
+		hints = hk(theme.GlyphEnter, "conectar y abrir", "→", "solo conectar", "@conexiones.edit", "editar", "@conexiones.move", "mover", "@conexiones.delete", "quitar", "@conexiones.add", "agregar", "@conexiones.search", "buscar")
 	case n.Kind == KindDatabase && m.manages(n):
-		hints = t.Hints(theme.GlyphEnter, "abrir", "→←", "tablas", "c", "tabla nueva", "e", "editar", "d", "eliminar", "i", "importar", "E", "exportar")
+		hints = hk(theme.GlyphEnter, "abrir", "→←", "tablas", "@conexiones.create_here", "tabla nueva", "@conexiones.edit", "editar", "@conexiones.delete", "eliminar", "@conexiones.import", "importar", "@conexiones.export", "exportar")
 	case n.Kind == KindDatabase:
-		hints = t.Hints(theme.GlyphEnter, "abrir", "→←", "tablas", "c", "tabla nueva", "i", "importar", "E", "exportar", "r", "recargar")
+		hints = hk(theme.GlyphEnter, "abrir", "→←", "tablas", "@conexiones.create_here", "tabla nueva", "@conexiones.import", "importar", "@conexiones.export", "exportar", "@conexiones.reload", "recargar")
 	case n.Kind == KindTable:
-		hints = t.Hints(theme.GlyphEnter, "abrir", "c", "tabla nueva", "e", "editar", "d", "eliminar", "i", "importar CSV", "E", "exportar")
+		hints = hk(theme.GlyphEnter, "abrir", "@conexiones.create_here", "tabla nueva", "@conexiones.edit", "editar", "@conexiones.delete", "eliminar", "@conexiones.import", "importar CSV", "@conexiones.export", "exportar")
 	case n.Kind == KindFolder:
-		hints = t.Hints("→←", "abrir/cerrar", "r", "revisar de nuevo", "d", "quitar", "a", "agregar", "/", "buscar")
+		hints = hk("→←", "abrir/cerrar", "@conexiones.reload", "revisar de nuevo", "@conexiones.delete", "quitar", "@conexiones.add", "agregar", "@conexiones.search", "buscar")
 	default:
-		hints = t.Hints("→←", "abrir/cerrar", "d", "quitar", "a", "agregar", "/", "buscar")
+		hints = hk("→←", "abrir/cerrar", "@conexiones.delete", "quitar", "@conexiones.add", "agregar", "@conexiones.search", "buscar")
 	}
-	right := t.Hints("?", "ayuda", "q", "salir")
+	right := hk("@conexiones.help", "ayuda", "@conexiones.quit", "salir")
 	if s := m.toastView(); s != "" {
 		right = s
 	}
@@ -343,7 +349,7 @@ func (m *Model) toastView() string {
 	if maxW := max(m.w*3/5, 20); ansi.StringWidth(text) > maxW {
 		text = ansi.Truncate(text, maxW, "…")
 	}
-	k := fx.Progress(age, 0, fadeDur) * (1 - fx.Progress(age, dur-fadeDur*2, fadeDur*2))
+	k := fx.Progress(age, 0, fx.Dur(fadeDur)) * (1 - fx.Progress(age, dur-fx.Dur(fadeDur)*2, fx.Dur(fadeDur)*2))
 	return theme.Fg(p.Ink.Mix(col, k)).Bold(true).Render(icon) + " " + theme.Fg(p.Ink.Mix(p.Text, k)).Render(text)
 }
 

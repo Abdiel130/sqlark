@@ -1,0 +1,67 @@
+sqlark
+  --demo bool="false" (local)
+  --no-splash bool="false" (local)
+  --debug bool="false" (persistente)
+  --timeout duration="10s" (persistente)
+sqlark conn
+sqlark conn list
+sqlark conn path
+sqlark drivers
+sqlark export
+  --columns stringSlice="[]" (local)
+  --create bool="false" (local)
+  --create-db bool="false" (local)
+  --db string="" (local)
+  --format -f string="" (local)
+  --no-data bool="false" (local)
+  --no-structure bool="false" (local)
+  --order string="" (local)
+  --output -o string="" (local)
+  --password -p bool="false" (local)
+  --query -q string="" (local)
+  --read-only bool="false" (local)
+  --ssh string="" (local)
+  --ssh-key string="" (local)
+  --ssh-password bool="false" (local)
+  --tables -t stringSlice="[]" (local)
+  --where string="" (local)
+sqlark import
+  --confirm string="" (local)
+  --continue bool="false" (local)
+  --create bool="false" (local)
+  --db string="" (local)
+  --delimiter string="" (local)
+  --header string="auto" (local)
+  --latin1 bool="false" (local)
+  --map stringSlice="[]" (local)
+  --null string="vacio" (local)
+  --password -p bool="false" (local)
+  --read-only bool="false" (local)
+  --ssh string="" (local)
+  --ssh-key string="" (local)
+  --ssh-password bool="false" (local)
+  --table string="" (local)
+  --upsert bool="false" (local)
+  --yes -y bool="false" (local)
+sqlark ls
+  --create bool="false" (local)
+  --password -p bool="false" (local)
+  --read-only bool="false" (local)
+  --ssh string="" (local)
+  --ssh-key string="" (local)
+  --ssh-password bool="false" (local)
+sqlark ping
+  --create bool="false" (local)
+  --password -p bool="false" (local)
+  --read-only bool="false" (local)
+  --ssh string="" (local)
+  --ssh-key string="" (local)
+  --ssh-password bool="false" (local)
+sqlark vault
+sqlark vault lock
+sqlark vault passwd
+sqlark vault reset
+sqlark vault status
+sqlark vault unlock
+  --ttl duration="0s" (local)
+sqlark version

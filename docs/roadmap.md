@@ -6,7 +6,7 @@ La visión completa está en [ideas.md](ideas.md). Fases tentativas:
 |---|---|---|
 | 0 | Arquitectura de motores (Driver/Dialect, capacidades, `drivertest`), conexión a MySQL/MariaDB y SQLite, conexiones guardadas, instalador, CI | ✔ |
 | 1 (MVP) | TUI: árbol de tablas, grid navegable y virtualizado, edición directa + `Ctrl+S` transaccional, deshacer, editor SQL, export CSV/JSON | ✔ (se exporta la tabla, lo que se ve en la rejilla o un resultado) |
-| 2 | Multiselección y bulk update, filtros y orden, import CSV, historial, paleta de comandos | parcial: hay filtros y orden, se cargan guiones `.sql` y se importa CSV a una tabla |
+| 2 | Multiselección y bulk update, filtros y orden, import CSV, historial, paleta de comandos | parcial: hay filtros y orden, historial, paleta de comandos, se cargan guiones `.sql` y se importa CSV a una tabla |
 | 3 | Estructura (índices, FKs, DDL, alter), navegación por FK, export SQL/XLSX | ✔ (también XLSX de una tabla, una selección o un resultado) |
 | 4 | PostgreSQL y otros motores, temas | parcial: variante clara y oscura; faltan motores |
 
@@ -43,28 +43,32 @@ Sin versión asignada todavía; el orden no implica prioridad.
 - ✔ Vista previa de escrituras con vistas completas: además de lo que
   cambia, las filas afectadas con todas sus columnas o la tabla entera con
   las afectadas marcadas, con el antes y el después en su lugar.
-
-### Funciones
-
-- Historial de consultas de la consola, guardado y buscable.
-- Atajos configurables y paleta de comandos (o, al menos, atajos fijos y
-  documentados). Por omisión, atajos normales (flechas, `Enter`,
-  `Ctrl+F`), no estilo vim.
-- Quitar de la interfaz los motores planeados (PostgreSQL, SQL Server):
-  la 1.0 sale solo con MySQL/MariaDB y SQLite.
-- Configuración desde la paleta de comandos: todo lo que hoy está fijo
-  en el código y se pueda configurar se ajusta desde esa misma pantalla.
-- Túnel SSH con saltos entre varios servidores.
+- ✔ Historial de consultas de la consola: cada sentencia ejecutada se
+  guarda con su base, fecha, duración y resultado; se busca con `F2`
+  (filtrado a la base actual, `Tab` para todas) y se recorre en el editor
+  con `Alt+↑`/`Alt+↓`.
+- ✔ Atajos configurables y paleta de comandos (`F1`): todos los comandos
+  de la pantalla actual, buscables, y cada atajo se cambia desde la
+  paleta o en `keymap.toml`, avisando si choca con otro.
+- ✔ Configuración desde la paleta: datos, conexión, apariencia, historial
+  y salida se ajustan ahí mismo y se guardan en `config.toml`.
+- ✔ La 1.0 sale solo con MySQL/MariaDB y SQLite: los motores planeados
+  (PostgreSQL, SQL Server) quedan fuera del binario, con su código
+  conservado para después.
+- ✔ `Ctrl+Q` sale directo, sin preguntar por el espacio de trabajo
+  (descartarlo o guardarlo es configurable); solo pregunta si hay
+  cambios sin guardar en la rejilla.
 
 ### Estabilidad
 
-- Congelar el formato de conexiones, espacio de trabajo, opciones de la
-  línea de comandos y variables de entorno.
-- Uso real continuo con bases de trabajo.
-- Instalación en limpio desde los binarios publicados y revisión de
-  atajos en distintas terminales.
-- Medir las metas de rendimiento (arranque y tablas grandes).
-- Guía de uso con todos los atajos.
+- ✔ Formatos congelados: conexiones, ajustes, atajos, espacio de trabajo,
+  historial, bóveda, línea de comandos y variables de entorno, con pruebas
+  que fallan si cambian de forma incompatible.
+- ✔ Uso real continuo con bases de trabajo.
+- ✔ Binarios de todas las plataformas generados y probados con el mismo
+  proceso del release; el release publica las notas del changelog.
+- ✔ Metas de rendimiento medidas (arranque y tabla de un millón de filas).
+- ✔ Guía de uso con todos los atajos.
 
 ## Después de 1.0
 
@@ -76,6 +80,8 @@ Sin versión asignada todavía; el orden no implica prioridad.
   carga en una tabla que ya existe).
 - Exportar a TSV y a tablas de Markdown.
 - Motores PostgreSQL y SQL Server.
+- Windows soportado y probado (hoy se publica como experimental).
+- Túnel SSH con saltos entre varios servidores.
 - Comparar esquemas o datos entre dos bases, solo informativo (qué
   tablas, columnas, índices o filas difieren); no genera SQL para
   igualarlas, porque los sistemas se manejan con migraciones.

@@ -131,9 +131,9 @@ func (m *Model) gridLines(v *tableView, r rect) []string {
 			return append(lines, m.skeleton(v, rect{r.x, r.y + 2, r.w, body})...)
 		case v.where != "":
 			msg = []string{t.Muted.Render("Ninguna fila cumple el filtro"), t.Faint.Render(cut(v.where, r.w-8)), "",
-				t.Hints("x", "quitar filtro", "/", "cambiarlo")}
+				m.hints("@datos.clear_filter", "quitar filtro", "@datos.filter", "cambiarlo")}
 		default:
-			msg = []string{t.Muted.Render("La tabla está vacía"), "", t.Hints("n", "agregar la primera fila")}
+			msg = []string{t.Muted.Render("La tabla está vacía"), "", m.hints("@datos.new_row", "agregar la primera fila")}
 		}
 		lines = append(lines, m.centered(rect{r.x, r.y, r.w, body}, msg)...)
 		return fx.Fit(strings.Join(lines, "\n"), r.w, r.h)
@@ -329,7 +329,7 @@ func (m *Model) skeleton(v *tableView, r rect) []string {
 	if age < skelDelay {
 		return fx.Fit("", r.w, r.h)
 	}
-	k := fx.OutCubic(fx.Progress(age, skelDelay, fadeDur))
+	k := fx.OutCubic(fx.Progress(age, skelDelay, fx.Dur(fadeDur)))
 	widths := []int{5, 14, 10, 18, 9, 12, 16, 8}
 	phase := age.Seconds() * 1.6
 	for y := range r.h {
@@ -423,7 +423,7 @@ func (m *Model) recordLines(v *tableView, r rect, full bool) []string {
 	// que cambió el registro sin mover nada de lugar.
 	k := 1.0
 	if full {
-		k = fx.OutCubic(fx.Progress(m.now.Sub(v.recAt), 0, recFade))
+		k = fx.OutCubic(fx.Progress(m.now.Sub(v.recAt), 0, fx.Dur(recFade)))
 	}
 	fade := func(c theme.RGB) theme.RGB { return p.Surface.Mix(c, 0.35+0.65*k) }
 
@@ -584,11 +584,6 @@ func (m *Model) gridKey(k tea.KeyPressMsg) tea.Cmd {
 		switch k.String() {
 		case "esc", "left", "h":
 			m.focus = focusTables
-		case "r":
-			if v != nil {
-				v.schemaErr = nil
-				return m.query(v, false)
-			}
 		}
 		return nil
 	}
@@ -620,8 +615,6 @@ func (m *Model) gridKey(k tea.KeyPressMsg) tea.Cmd {
 		}
 	}
 	switch key {
-	case "v":
-		m.toggleVertical(v)
 	case "up", "k":
 		v.row--
 	case "down", "j":
@@ -652,65 +645,6 @@ func (m *Model) gridKey(k tea.KeyPressMsg) tea.Cmd {
 		v.col = max(v.col-max(len(m.slots(v, g.grid.w))-1, 1), 0)
 	case "L":
 		v.col = min(v.col+max(len(m.slots(v, g.grid.w))-1, 1), cols-1)
-	case "enter", "e", "i":
-		m.startEdit(v)
-	case "n", "a":
-		m.newRow(v, false)
-	case "N":
-		m.newRow(v, true)
-	case "d", "delete":
-		m.deleteRow(v)
-	case "u", "ctrl+z":
-		if v.undoLast() {
-			m.notify("Deshecho", toastInfo)
-		} else {
-			m.notify("No hay nada que deshacer", toastInfo)
-		}
-	case "space", " ":
-		m.record = !m.record
-	case "/":
-		m.focus = focusBar
-		m.barField = 0
-		v.whereIn.pos = len(v.whereIn.r)
-	case "f":
-		return m.filterValue(v, false)
-	case "F":
-		return m.filterValue(v, true)
-	case "x":
-		if v.where != "" {
-			v.where = ""
-			v.whereIn.set("")
-			m.notify("Filtro quitado", toastInfo)
-			return m.query(v, false)
-		}
-	case "s":
-		return m.sortBy(v, v.col)
-	case "c":
-		return m.copyCells(v)
-	case "C":
-		return m.copy(m.rowTSV(v, v.row, nil), "fila completa")
-	case "m":
-		v.toggleSel(v.col)
-	case "E":
-		return m.exportGrid(v)
-	case "I":
-		if v.sheet {
-			return nil
-		}
-		return m.startImport(v.name)
-	case ">", "ctrl+enter", "alt+enter":
-		return m.followCell(v)
-	case "<", "backspace":
-		return m.back()
-	case "r", "ctrl+r":
-		m.notify("Recargando "+v.name, toastInfo)
-		return m.reread(v, false, false)
-	case "+":
-		v.adjust[v.col] += 4
-	case "-":
-		v.adjust[v.col] -= 4
-	case "=":
-		delete(v.adjust, v.col)
 	case "esc":
 		switch {
 		case len(v.sel) > 0:
@@ -720,6 +654,83 @@ func (m *Model) gridKey(k tea.KeyPressMsg) tea.Cmd {
 		default:
 			m.focus = focusTables
 		}
+	}
+	return nil
+}
+
+// dataAction es una acción de la rejilla de datos (tecla o paleta).
+func (m *Model) dataAction(id string) tea.Cmd {
+	v := m.view()
+	if v == nil || v.schema == nil {
+		if id == "reread" && v != nil {
+			v.schemaErr = nil
+			return m.query(v, false)
+		}
+		return nil
+	}
+	v.selAnchor = -1
+	switch id {
+	case "vertical":
+		m.toggleVertical(v)
+	case "edit":
+		m.startEdit(v)
+	case "new_row":
+		m.newRow(v, false)
+	case "copy_row_new":
+		m.newRow(v, true)
+	case "delete_row":
+		m.deleteRow(v)
+	case "undo":
+		if v.undoLast() {
+			m.notify("Deshecho", toastInfo)
+		} else {
+			m.notify("No hay nada que deshacer", toastInfo)
+		}
+	case "record":
+		m.record = !m.record
+	case "filter":
+		m.focus = focusBar
+		m.barField = 0
+		v.whereIn.pos = len(v.whereIn.r)
+	case "filter_value":
+		return m.filterValue(v, false)
+	case "exclude_value":
+		return m.filterValue(v, true)
+	case "clear_filter":
+		if v.where != "" {
+			v.where = ""
+			v.whereIn.set("")
+			m.notify("Filtro quitado", toastInfo)
+			return m.query(v, false)
+		}
+	case "sort":
+		return m.sortBy(v, v.col)
+	case "copy":
+		return m.copyCells(v)
+	case "copy_row":
+		return m.copy(m.rowTSV(v, v.row, nil), "fila completa")
+	case "select_column":
+		v.toggleSel(v.col)
+	case "export":
+		return m.exportGrid(v)
+	case "import":
+		if v.sheet {
+			return nil
+		}
+		return m.startImport(v.name)
+	case "follow":
+		return m.followCell(v)
+	case "back":
+		return m.back()
+	case "reread":
+		m.notify("Recargando "+v.name, toastInfo)
+		return m.reread(v, false, false)
+	case "wider":
+		v.adjust[v.col] += 4
+	case "narrower":
+		v.adjust[v.col] -= 4
+	case "width_reset":
+		delete(v.adjust, v.col)
 	}
 	return nil
 }
