@@ -37,7 +37,7 @@ const (
 	GlyphTunnel    = "⇄" // la conexión pasa por un túnel SSH
 
 	// Vista de base.
-	GlyphPin     = "◆" // tabla fijada
+	GlyphPin     = "◆" // tabla fijada o base favorita
 	GlyphAsc     = "↑" // orden ascendente
 	GlyphDesc    = "↓" // orden descendente
 	GlyphAdded   = "+" // fila nueva sin guardar

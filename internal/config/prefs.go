@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 	"time"
 
@@ -17,7 +18,7 @@ import (
 
 // Preferencias de la vista de base: cómo se ordenan las tablas, cuáles están
 // fijadas, el orden que armó el usuario y cuánto usa cada una. Viven en la
-// carpeta de estado (prefs.toml) porque son ayuda, no configuración: si el
+// carpeta de estado (prefs.toml), junto con las bases favoritas, porque son ayuda, no configuración: si el
 // archivo falta o está dañado se empieza de cero y nunca impide abrir sqlark.
 
 // Modos de orden de la lista de tablas.
@@ -44,6 +45,45 @@ type Prefs struct {
 	VaultTTL     string `toml:"vault_ttl,omitempty"`
 	// Bases guarda lo de cada base, con la clave «conexión/base».
 	Bases map[string]*BasePrefs `toml:"bases,omitempty"`
+	// Favorites son las bases favoritas de cada conexión: van arriba en el
+	// árbol de conexiones.
+	Favorites map[string][]string `toml:"favorites,omitempty"`
+}
+
+// IsFavorite dice si la base db de la conexión conn es favorita.
+func (p *Prefs) IsFavorite(conn, db string) bool {
+	return slices.Contains(p.Favorites[conn], db)
+}
+
+// ToggleFavorite marca o desmarca la base y devuelve si quedó favorita.
+func (p *Prefs) ToggleFavorite(conn, db string) bool {
+	if p.IsFavorite(conn, db) {
+		p.ForgetFavorite(conn, db)
+		return false
+	}
+	if p.Favorites == nil {
+		p.Favorites = map[string][]string{}
+	}
+	p.Favorites[conn] = append(p.Favorites[conn], db)
+	return true
+}
+
+// ForgetFavorite quita la base de las favoritas (por ejemplo, si se eliminó).
+func (p *Prefs) ForgetFavorite(conn, db string) {
+	list := slices.DeleteFunc(p.Favorites[conn], func(s string) bool { return s == db })
+	if len(list) == 0 {
+		delete(p.Favorites, conn)
+		return
+	}
+	p.Favorites[conn] = list
+}
+
+// RenameFavorites pasa las favoritas de una conexión a su nombre nuevo.
+func (p *Prefs) RenameFavorites(old, name string) {
+	if list, ok := p.Favorites[old]; ok && old != name {
+		delete(p.Favorites, old)
+		p.Favorites[name] = list
+	}
 }
 
 // ResolveVaultTTL devuelve la duración configurada para mantener la bóveda

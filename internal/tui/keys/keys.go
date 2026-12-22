@@ -107,40 +107,86 @@ func Default() *Map {
 	return m
 }
 
-// New aplica los cambios de keymap.toml sobre los predeterminados. Lo que no
-// se puede aplicar (una acción que no existe, una tecla reservada o que
-// choca) se ignora y se devuelve como aviso.
+// New aplica los cambios de keymap.toml sobre los predeterminados. Lo que
+// eligió la persona manda: si su tecla es la predeterminada de otra acción
+// que no cambió (por ejemplo, una que llegó en una versión nueva), esa otra
+// la cede. Lo que no se puede aplicar (una acción que no existe, una tecla
+// reservada, global o que ya dio a otra acción) se ignora y se devuelve como
+// aviso.
 func New(user config.Keymap) (*Map, []error) {
 	m := Default()
 	var errs []error
 	for scope, acts := range user {
-		for action, ks := range acts {
-			a, ok := m.find(Scope(scope), action)
-			if !ok {
+		for action := range acts {
+			if _, ok := m.find(Scope(scope), action); !ok {
 				errs = append(errs, fmt.Errorf("keymap: [%s] %s no es una acción", scope, action))
 				continue
 			}
-			cur := slices.Clone(m.keys[id(a.Scope, a.ID)])
-			m.keys[id(a.Scope, a.ID)] = nil
-			var ok2 []string
-			for _, k := range ks {
-				k = Normalize(k)
-				if err := m.Check(a.Scope, a.ID, k); err != nil {
-					errs = append(errs, fmt.Errorf("keymap: [%s] %s: %w", scope, action, err))
-					continue
-				}
-				if !slices.Contains(ok2, k) {
-					ok2 = append(ok2, k)
-				}
-			}
-			if len(ks) > 0 && len(ok2) == 0 {
-				ok2 = cur // ninguna tecla sirvió: se queda la anterior
-			}
-			m.keys[id(a.Scope, a.ID)] = ok2
+			m.keys[id(Scope(scope), action)] = nil
 		}
+	}
+	// En el orden del registro, para que el resultado sea siempre el mismo.
+	var failed []Action
+	for _, a := range m.acts {
+		ks, ok := user[string(a.Scope)][a.ID]
+		if !ok {
+			continue
+		}
+		var out []string
+		for _, k := range ks {
+			k = Normalize(k)
+			if err := m.claim(a, k, user); err != nil {
+				errs = append(errs, fmt.Errorf("keymap: [%s] %s: %w", a.Scope, a.ID, err))
+				continue
+			}
+			if !slices.Contains(out, k) {
+				out = append(out, k)
+			}
+		}
+		m.keys[id(a.Scope, a.ID)] = out
+		if len(ks) > 0 && len(out) == 0 {
+			failed = append(failed, a)
+		}
+	}
+	// Ninguna tecla sirvió: se quedan las predeterminadas que sigan libres.
+	for _, a := range failed {
+		var out []string
+		for _, k := range a.Keys {
+			if m.Check(a.Scope, a.ID, k) == nil {
+				out = append(out, k)
+			}
+		}
+		m.keys[id(a.Scope, a.ID)] = out
 	}
 	m.syncUser()
 	return m, errs
+}
+
+// claim revisa que la acción pueda usar la tecla y, si es de acciones que la
+// persona no cambió, se la quita. Las globales no ceden: sin la paleta no se
+// podrían corregir los atajos. Si falla, no cambia nada.
+func (m *Map) claim(a Action, key string, user config.Keymap) error {
+	taken := map[string][]string{}
+	for {
+		err := m.Check(a.Scope, a.ID, key)
+		if err == nil {
+			return nil
+		}
+		var ce *ConflictError
+		if errors.As(err, &ce) && ce.Action.Scope != Global {
+			o := ce.Action
+			if _, chosen := user[string(o.Scope)][o.ID]; !chosen {
+				oid := id(o.Scope, o.ID)
+				taken[oid] = m.keys[oid]
+				m.keys[oid] = slices.DeleteFunc(slices.Clone(m.keys[oid]), func(k string) bool { return k == key })
+				continue
+			}
+		}
+		for oid, ks := range taken {
+			m.keys[oid] = ks
+		}
+		return err
+	}
 }
 
 func (m *Map) rebuild() {

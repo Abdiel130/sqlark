@@ -1,6 +1,7 @@
 Prefs.sidebar_width int (opcional)
 Prefs.vault_ttl string (opcional)
 Prefs.bases map[string]*config.BasePrefs (opcional)
+Prefs.favorites map[string][]string (opcional)
 BasePrefs.sort string (opcional)
 BasePrefs.pinned []string (opcional)
 BasePrefs.custom []string (opcional)

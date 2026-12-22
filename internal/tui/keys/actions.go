@@ -33,6 +33,7 @@ var Actions = []Action{
 	{ID: "create_database", Scope: Home, Title: "Crear base de datos", Keys: []string{"C"}},
 	{ID: "delete", Scope: Home, Title: "Eliminar lo seleccionado", Keys: []string{"d", "delete"}},
 	{ID: "reload", Scope: Home, Title: "Volver a leer bases y tablas", Keys: []string{"r"}},
+	{ID: "favorite", Scope: Home, Title: "Marcar o quitar la base como favorita", Keys: []string{"f", "*"}},
 	{ID: "disconnect", Scope: Home, Title: "Desconectar", Keys: []string{"x"}},
 	{ID: "import", Scope: Home, Title: "Importar", Keys: []string{"i"}},
 	{ID: "export", Scope: Home, Title: "Exportar", Keys: []string{"E"}},
