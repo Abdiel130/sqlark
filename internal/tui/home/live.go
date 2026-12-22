@@ -362,7 +362,7 @@ func (m *Model) attachLive(n *Node) {
 		n.Children = m.tableNodes(n.Name, "", st)
 		return
 	}
-	for _, db := range st.dbs {
+	for _, db := range m.favoritesFirst(n.Name, st.dbs) {
 		d := &Node{ID: dbID(n.Name, db), Kind: KindDatabase, Name: db, ConnName: n.Name, Database: db}
 		d.Children = m.tableNodes(n.Name, db, st)
 		n.Children = append(n.Children, d)

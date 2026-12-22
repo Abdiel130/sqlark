@@ -6,7 +6,7 @@ miedo a escribir.**
 Abre en milisegundos, navega con el teclado, edita una celda con `Enter` y guarda
 todo con `Ctrl+S` dentro de una transacción. Sin modos escondidos.
 
-> **Versión <!-- version -->1.0.0<!-- /version -->, estable.** MySQL, MariaDB y SQLite
+> **Versión <!-- version -->1.1.0<!-- /version -->, estable.** MySQL, MariaDB y SQLite
 > en Linux y macOS; Windows es experimental. Los archivos de configuración y la
 > línea de comandos no cambian de forma incompatible dentro de una misma versión
 > mayor ([compatibilidad](docs/configuracion.md#compatibilidad)).

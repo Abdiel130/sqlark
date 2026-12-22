@@ -620,6 +620,7 @@ func (f *connForm) saveEdit(m *Model, c config.Connection) (bool, tea.Cmd) {
 	_ = m.mgr.Forget(old)
 	delete(m.conns, old)
 	if c.Name != old {
+		m.updateFavorites(func(p *config.Prefs) { p.RenameFavorites(old, c.Name) })
 		if at, ok := m.used[old]; ok && m.store.Touch(c.Name, at) == nil {
 			m.used[c.Name] = at
 		}

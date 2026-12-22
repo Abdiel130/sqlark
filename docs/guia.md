@@ -32,6 +32,8 @@ base o tabla en todo el árbol.
 - `a` agrega una conexión o un grupo, o busca proyectos en una carpeta: los
   archivos `.env` de cada proyecto se convierten en conexiones.
 - `e` edita, `m` mueve a otro grupo, `d` elimina.
+- `f` marca una base como favorita: queda arriba en la lista de su conexión,
+  con `◆`. Otra vez `f` la quita.
 - `c` crea una base o una tabla donde estás.
 - `i` importa y `Shift+E` exporta.
 
@@ -141,6 +143,7 @@ de «Vista de base» en sus paneles salvo la consola.
 | `Shift+C` | Crear base de datos |
 | `d` `Supr` | Eliminar lo seleccionado |
 | `r` | Volver a leer bases y tablas |
+| `f` `*` | Marcar o quitar la base como favorita |
 | `x` | Desconectar |
 | `i` | Importar |
 | `Shift+E` | Exportar |

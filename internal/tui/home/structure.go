@@ -6,6 +6,7 @@ package home
 import (
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/Abdiel130/sqlark/internal/config"
 	"github.com/Abdiel130/sqlark/internal/driver"
 	"github.com/Abdiel130/sqlark/internal/schema"
 	"github.com/Abdiel130/sqlark/internal/tui/ddlform"
@@ -156,10 +157,16 @@ func (m *Model) afterDDL(conn string, r ddlform.Result) tea.Cmd {
 		st := m.state(conn)
 		delete(st.tables, r.OldName)
 		delete(m.open, dbID(conn, r.OldName))
+		m.updateFavorites(func(p *config.Prefs) { p.ForgetFavorite(conn, r.OldName) })
 		m.want = connID(conn)
 	case r.Kind == ddlform.KindDatabase:
 		if r.Action == schema.Create {
 			m.open[dbID(conn, r.Name)] = true
+		} else if r.OldName != r.Name && m.favs.IsFavorite(conn, r.OldName) {
+			m.updateFavorites(func(p *config.Prefs) {
+				p.ForgetFavorite(conn, r.OldName)
+				p.ToggleFavorite(conn, r.Name)
+			})
 		}
 		m.want = dbID(conn, r.Name)
 	case r.Action == schema.Drop:

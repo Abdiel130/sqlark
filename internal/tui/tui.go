@@ -276,7 +276,7 @@ func newModelEnv(o Options, e env) *model {
 	m.th = m.themeFor()
 	th := m.th
 	m.home = home.New(th, o.Version, home.Options{Store: o.Store, Vault: o.Vault, Timeout: o.Timeout,
-		Settings: st, Keys: e.keys})
+		Settings: st, Keys: e.keys, Prefs: o.Prefs})
 	for _, w := range e.warnings {
 		m.home.Warn(w)
 	}

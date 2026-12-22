@@ -181,6 +181,9 @@ func (m *Model) treeRow(r row, selected bool, w int) string {
 	}
 	b.WriteByte(' ')
 	b.WriteString(highlight(n.Name, r.match, nameCol, p.Amber, selected || n.Kind == KindFolder))
+	if n.Kind == KindDatabase && m.favs.IsFavorite(n.ConnName, n.Database) {
+		b.WriteString(" " + theme.Fg(p.Amber.Mix(p.Ink, 0.35)).Render(theme.GlyphPin))
+	}
 
 	left := b.String()
 	right := m.rowMeta(n)
@@ -307,9 +310,9 @@ func (m *Model) footer() string {
 	case n.Kind == KindConn:
 		hints = hk(theme.GlyphEnter, "conectar y abrir", "→", "solo conectar", "@conexiones.edit", "editar", "@conexiones.move", "mover", "@conexiones.delete", "quitar", "@conexiones.add", "agregar", "@conexiones.search", "buscar")
 	case n.Kind == KindDatabase && m.manages(n):
-		hints = hk(theme.GlyphEnter, "abrir", "→←", "tablas", "@conexiones.create_here", "tabla nueva", "@conexiones.edit", "editar", "@conexiones.delete", "eliminar", "@conexiones.import", "importar", "@conexiones.export", "exportar")
+		hints = hk(theme.GlyphEnter, "abrir", "→←", "tablas", "@conexiones.favorite", "favorita", "@conexiones.create_here", "tabla nueva", "@conexiones.edit", "editar", "@conexiones.delete", "eliminar", "@conexiones.import", "importar", "@conexiones.export", "exportar")
 	case n.Kind == KindDatabase:
-		hints = hk(theme.GlyphEnter, "abrir", "→←", "tablas", "@conexiones.create_here", "tabla nueva", "@conexiones.import", "importar", "@conexiones.export", "exportar", "@conexiones.reload", "recargar")
+		hints = hk(theme.GlyphEnter, "abrir", "→←", "tablas", "@conexiones.favorite", "favorita", "@conexiones.create_here", "tabla nueva", "@conexiones.import", "importar", "@conexiones.export", "exportar", "@conexiones.reload", "recargar")
 	case n.Kind == KindTable:
 		hints = hk(theme.GlyphEnter, "abrir", "@conexiones.create_here", "tabla nueva", "@conexiones.edit", "editar", "@conexiones.delete", "eliminar", "@conexiones.import", "importar CSV", "@conexiones.export", "exportar")
 	case n.Kind == KindFolder:

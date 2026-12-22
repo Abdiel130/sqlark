@@ -605,6 +605,7 @@ func newRemoveConfirm(n *Node) modal {
 		r.after = func(m *Model) {
 			_ = m.mgr.Forget(name)
 			delete(m.conns, name)
+			m.updateFavorites(func(p *config.Prefs) { delete(p.Favorites, name) })
 			if m.vault != nil && m.vault.IsUnlocked() {
 				_ = m.vault.Delete(name)
 			}
@@ -869,6 +870,7 @@ func (helpModal) view(m *Model) (string, []string, int) {
 		row("@conexiones.reload", "recargar bases y tablas"),
 		"",
 		sec("BASES Y TABLAS"),
+		row("@conexiones.favorite", "base favorita (arriba)"),
 		row("@conexiones.create_here", "crear (base o tabla)"),
 		row("@conexiones.create_database", "crear base"),
 		row("@conexiones.edit", "editar la base o tabla"),

@@ -1,4 +1,4 @@
-# version=1.0.0
+# version=1.1.0
 
 # Changelog
 
@@ -8,6 +8,25 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/)
 y el proyecto usa [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [Unreleased]
+
+## [1.1.0] - 2026-12-22
+
+Tus bases de siempre quedan a la mano: en un servidor con muchas bases
+marcas las que más usas y aparecen primero cada vez que abres la conexión.
+Además, los atajos que configuraste se respetan aunque una versión nueva
+traiga una acción con la misma tecla.
+
+### Added
+- **Bases favoritas**: en la pantalla de conexiones marcas una base con una
+  tecla y sube al inicio de la lista de su conexión, con su propia marca.
+  Se recuerdan al cerrar sqlark y se conservan si desde ahí renombras la
+  base o la conexión (config 1.7.0, tui 0.14.0).
+
+### Changed
+- **Tus atajos mandan**: si le diste a una acción la tecla que otra trae de
+  fábrica, se queda con la tuya y la otra la cede. También puedes
+  intercambiar las teclas de dos acciones al editar tus atajos a mano. Las
+  teclas de la paleta y de salir sin preguntar no se ceden (tui 0.14.0).
 
 ## [1.0.0] - 2026-12-21
 

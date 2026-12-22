@@ -12,6 +12,7 @@ conexiones.create_here
 conexiones.create_database
 conexiones.delete
 conexiones.reload
+conexiones.favorite
 conexiones.disconnect
 conexiones.import
 conexiones.export

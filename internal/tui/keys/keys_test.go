@@ -136,6 +136,38 @@ func TestCargarKeymapConErrores(t *testing.T) {
 	}
 }
 
+func TestLaTeclaDeLaPersonaGanaALaPredeterminada(t *testing.T) {
+	// Un keymap.toml de antes de que existieran las favoritas (f, *).
+	m, errs := keys.New(config.Keymap{"conexiones": {"export": {"f"}}})
+	if len(errs) != 0 {
+		t.Fatalf("no es un error de la persona: %v", errs)
+	}
+	if m.Action(keys.Home, "f") != "export" || m.Action(keys.Home, "*") != "favorite" {
+		t.Error("f es de exportar y la favorita se queda con *")
+	}
+	// Lo guardado se vuelve a leer igual.
+	if again, errs := keys.New(m.User()); len(errs) != 0 || again.Action(keys.Home, "f") != "export" || again.Action(keys.Home, "*") != "favorite" {
+		t.Errorf("al volver a abrir cambia: %v %v", again.User(), errs)
+	}
+	// Intercambiar dos teclas también se puede, siempre.
+	for range 20 {
+		m, errs = keys.New(config.Keymap{"conexiones": {"edit": {"m"}, "move": {"e"}}})
+		if len(errs) != 0 || m.Action(keys.Home, "m") != "edit" || m.Action(keys.Home, "e") != "move" {
+			t.Fatalf("intercambio: %v", errs)
+		}
+	}
+	// La misma tecla en dos acciones de la persona sí se avisa.
+	if m, errs = keys.New(config.Keymap{"conexiones": {"edit": {"z"}, "move": {"z"}}}); len(errs) != 1 ||
+		m.Action(keys.Home, "z") != "edit" || m.Action(keys.Home, "m") != "move" {
+		t.Errorf("repetida: %v", errs)
+	}
+	// La paleta nunca pierde su tecla.
+	if m, errs = keys.New(config.Keymap{"conexiones": {"edit": {"f1"}}}); len(errs) != 1 ||
+		m.Action(keys.Home, "f1") != keys.Palette || m.Action(keys.Home, "e") != "edit" {
+		t.Errorf("global: %v", errs)
+	}
+}
+
 func TestMostrarTecla(t *testing.T) {
 	for in, want := range map[string]string{"enter": "⏎", "ctrl+enter": "ctrl+⏎", "alt+left": "alt+←", "G": "G", "f2": "f2"} {
 		if got := keys.Display(in); got != want {

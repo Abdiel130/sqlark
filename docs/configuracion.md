@@ -114,8 +114,14 @@ lock_vault = []
 ```
 
 Pantallas: `global`, `conexiones`, `base`, `tablas`, `datos`,
-`estructura`, `consola` y `resultados`. Un atajo que no existe o que choca
-se avisa al abrir y se ignora.
+`estructura`, `consola` y `resultados`.
+
+Lo que está en `keymap.toml` manda: si una tecla tuya es la predeterminada
+de otra acción que no has cambiado (por ejemplo, una que llegó en una
+versión nueva), esa acción la cede y conserva sus demás teclas, si tiene.
+Se avisa al abrir y se ignora un atajo que no existe, una tecla fija, la
+misma tecla en dos acciones tuyas de una pantalla o una tecla que ya usa un
+atajo global.
 
 ## Historial de consultas
 

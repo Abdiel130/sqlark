@@ -78,7 +78,7 @@ colores de motor sobre el fondo y la fila seleccionada en las dos variantes.
 | `›` | ubicación, «se mueve a» |
 | `⏎` | Enter |
 | `·` | separador de datos |
-| `◆` | tabla fijada |
+| `◆` | tabla fijada / base favorita |
 | `↑` `↓` | orden ascendente / descendente |
 | `+` `−` `•` | fila nueva, por borrar, con cambios (sin guardar) |
 | `→` `←` | relación: apunta a otra tabla / otra tabla apunta a esta |

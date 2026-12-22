@@ -74,6 +74,8 @@ type Options struct {
 	Settings *config.Settings
 	// Keys son los atajos de teclado (nil: los de omisión).
 	Keys *keys.Map
+	// Prefs guarda las bases favoritas (nil: en memoria).
+	Prefs config.PrefsStore
 }
 
 // Model es el estado de la pantalla principal.
@@ -90,7 +92,8 @@ type Model struct {
 	timeout time.Duration
 	file    *config.File
 	used    map[string]time.Time
-	loadErr error // connections.toml no se pudo leer: no se guarda nada
+	favs    *config.Prefs // de aquí solo se usan las bases favoritas
+	loadErr error         // connections.toml no se pudo leer: no se guarda nada
 
 	ws   *Workspace
 	rows []row
@@ -133,6 +136,9 @@ func New(th theme.Theme, version string, o Options) *Model {
 	if o.Keys == nil {
 		o.Keys = keys.Default()
 	}
+	if o.Prefs == nil {
+		o.Prefs = config.NewMemoryPrefs()
+	}
 	m := &Model{o: o,
 		th: th, version: version, now: time.Now(),
 		store: o.Store, vault: o.Vault, mgr: o.Sessions,
@@ -140,6 +146,7 @@ func New(th theme.Theme, version string, o Options) *Model {
 		openAfter: map[string]bool{},
 	}
 	m.ApplySettings()
+	m.loadFavorites()
 	m.reload()
 	return m
 }
@@ -568,6 +575,8 @@ func (m *Model) do(a keys.Action) tea.Cmd {
 		return m.startTransfer(n, transferform.Export)
 	case "reload":
 		return m.reloadNode(n)
+	case "favorite":
+		m.toggleFavorite(n)
 	case "disconnect":
 		if n != nil {
 			m.disconnect(m.connOf(n), true)
